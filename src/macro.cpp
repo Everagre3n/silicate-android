@@ -12,6 +12,7 @@
 #include <Geode/ui/TextInput.hpp>
 #include <Geode/utils/file.hpp>
 
+#include <cctype>
 #include <filesystem>
 
 #include "core/macro.hpp"
@@ -77,11 +78,10 @@ class $modify(SilicateScheduler, CCScheduler) {
 
 class $modify(SilicateBaseLayer, GJBaseGameLayer) {
     void processCommands(float dt) {
-        auto* self = static_cast<SilicateBaseLayer*>(static_cast<GJBaseGameLayer*>(this));
         if (S.mode == Mode::Play && typeinfo_cast<PlayLayer*>(this)) {
             S.injecting = true;
-            S.macro.at(S.cursor, S.tick, [&](silicate::Action const& a) {
-                self->GJBaseGameLayer::handleButton(a.down, a.button, a.p1);
+            S.macro.at(S.cursor, S.tick, [&, this](silicate::Action const& a) {
+                GJBaseGameLayer::handleButton(a.down, a.button, a.p1);
             });
             S.injecting = false;
         }
