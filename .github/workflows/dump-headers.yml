@@ -1,0 +1,24 @@
+name: Dump SDK headers (diagnostic)
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/dump-headers.yml"]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod@main
+        continue-on-error: true
+        with:
+          target: Android64
+      - name: Dump
+        run: |
+          echo "SDKVER: $(cat geode-sdk-clone/VERSION 2>/dev/null)"
+          for pat in GameObject.hpp EffectGameObject.hpp LevelEditorLayer.hpp EditorUI.hpp GJEffectManager.hpp LevelSettingsObject.hpp GJSpriteColor.hpp ColorAction.hpp GJBaseGameLayer.hpp ColorChannelSprite.hpp CCArray.h Geode.hpp GameToolbox.hpp; do
+            for f in $(find . -path '*bindings/Geode/binding/*' -name "$pat" | head -1) $(find . -path '*include/Geode/*' -name "$pat" | head -1); do
+              echo "=====HEADER $f"; cat "$f" | head -900
+            done
+          done
+          echo "=====GEODEVER"; grep -rn "GEODE_VERSION\|VERSION" geode-sdk-clone/VERSION geode-sdk-clone/CMakeLists.txt 2>/dev/null | head -5
+          echo "=====NODEIDS"; ls geode-sdk-clone/ 2>/dev/null | head -30
