@@ -1,0 +1,41 @@
+{
+	"geode": "5.11.2",
+	"gd": {
+		"win": "*",
+		"android": "*",
+		"mac": "*",
+		"ios": "*"
+	},
+	"version": "v0.1.0",
+	"id": "everagre3n.autodeco",
+	"name": "AutoDeco",
+	"developer": "Everagre3n",
+	"description": "Automatically decorates your level layout in the editor with preset styles (Neon, Minimalist, Tech) or an AI-written style. Everything it makes is hitbox-free and tagged with group 999, so Clear Deco removes it cleanly.",
+	"tags": ["editor", "utility"],
+	"dependencies": {
+		"geode.node-ids": {
+			"version": ">=1.0.0",
+			"importance": "required"
+		}
+	},
+	"settings": {
+		"api-key": {
+			"type": "string",
+			"name": "LLM API key",
+			"description": "Only needed for the text-prompt styles. Free Gemini key: <cy>aistudio.google.com/apikey</c>. Stored on this device.",
+			"default": ""
+		},
+		"model": {
+			"type": "string",
+			"name": "Model",
+			"description": "Model id used for prompt styles. Default is the free-tier Gemini Flash model.",
+			"default": "gemini-flash-latest"
+		},
+		"api-base-url": {
+			"type": "string",
+			"name": "API base URL",
+			"description": "Gemini-compatible generateContent endpoint base. Change only to use a different gateway.",
+			"default": "https://generativelanguage.googleapis.com/v1beta"
+		}
+	}
+}

@@ -1,0 +1,26 @@
+// Spawns a DecoPlan into the open editor level and removes it again.
+// Every generated object (including triggers) is put in group 999, so "Clear" can find them.
+#pragma once
+#include <string>
+
+#include "core/DecoTypes.hpp"
+
+namespace autodeco {
+
+struct ApplyResult {
+    int created = 0;       // objects + triggers that now exist in the editor
+    int rejected = 0;      // spawned objects the game reported as solid/hazard; deleted again
+    bool truncated = false;
+    std::string error;     // non-empty on failure
+};
+
+class DecoApplier {
+public:
+    // Level-string text for a plan (exposed for tests and debugging).
+    static std::string buildObjectString(const DecoPlan& plan);
+    static ApplyResult apply(const DecoPlan& plan);
+    // Deletes every object in group 999. Returns how many were removed.
+    static int clear();
+};
+
+}  // namespace autodeco
