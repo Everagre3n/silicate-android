@@ -14,11 +14,10 @@ jobs:
           target: Android64
       - name: Dump
         run: |
-          echo "SDKVER: $(cat geode-sdk-clone/VERSION 2>/dev/null)"
-          for pat in GameObject.hpp EffectGameObject.hpp LevelEditorLayer.hpp EditorUI.hpp GJEffectManager.hpp LevelSettingsObject.hpp GJSpriteColor.hpp ColorAction.hpp GJBaseGameLayer.hpp ColorChannelSprite.hpp CCArray.h Geode.hpp GameToolbox.hpp; do
-            for f in $(find . -path '*bindings/Geode/binding/*' -name "$pat" | head -1) $(find . -path '*include/Geode/*' -name "$pat" | head -1); do
-              echo "=====HEADER $f"; cat "$f" | head -900
-            done
+          B=$(find . -path '*bindings/Geode/binding' -type d | head -1); echo "BINDDIR $B"
+          for h in GameObject EffectGameObject LevelEditorLayer GJEffectManager ColorAction GJSpriteColor LevelSettingsObject GJBaseGameLayer; do
+            echo "=====MEMBERS $h"; grep -n "^\s*[A-Za-z_:<>*&, ]\+ m_[A-Za-z0-9_]\+\(\s*=.*\)\?;" $B/$h.hpp | head -400
           done
-          echo "=====GEODEVER"; grep -rn "GEODE_VERSION\|VERSION" geode-sdk-clone/VERSION geode-sdk-clone/CMakeLists.txt 2>/dev/null | head -5
-          echo "=====NODEIDS"; ls geode-sdk-clone/ 2>/dev/null | head -30
+          echo "=====ENUMS"; grep -rn "enum class GameObjectType\|enum class ZLayer\|enum GameObjectType\|enum ZLayer" $B/../../Geode/ --include=*.hpp | head -5
+          F=$(grep -rln "enum class GameObjectType" $B/.. | head -1); echo "ENUMFILE $F"; sed -n '/enum class GameObjectType/,/};/p' "$F" | head -80
+          F=$(grep -rln "enum class ZLayer" $B/.. | head -1); echo "ZFILE $F"; sed -n '/enum class ZLayer/,/};/p' "$F" | head -30

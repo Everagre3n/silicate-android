@@ -1,0 +1,58 @@
+// A Style is pure data: a colour palette plus a list of placement rules.
+// The three built-in presets and any style returned by the AI go through the same generator.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "DecoTypes.hpp"
+#include "Json.hpp"
+
+namespace autodeco {
+
+struct Palette {
+    RGB bg, ground, ground2, line, obj;           // the game's own channels
+    RGB edge, fill, accent, glow, pillar, bgdeco; // AutoDeco's custom channels
+};
+
+// where: edge | interior | pillar | hazard | portal | orb | pad | interactive | background | ground
+// color / layer use the slot names listed in slotChannel() / layerZ().
+struct Rule {
+    std::string kind = "square";
+    std::string where = "edge";
+    std::string side = "all";    // edge only: all | top | bottom | left | right
+    std::string color = "accent";
+    std::string layer = "mid";   // back | mid | front | top
+    int every = 1;               // spacing in cells
+    double scale = 1.0;          // longest side of the object, in cells
+    double chance = 1.0;         // 0..1
+    double jitter = 0.0;         // random offset in cells
+    double rotation = 0.0;       // degrees
+    int rowMin = 2, rowMax = 12; // background: rows above the ground
+    int variant = -1;            // -1 = random variant
+};
+
+struct Style {
+    std::string name = "custom";
+    Palette palette{};
+    std::vector<Rule> rules;
+    bool pulses = false;
+    int bpm = 128;
+};
+
+namespace Styles {
+const std::vector<std::string>& presetNames();  // neon, minimal, tech
+Style preset(const std::string& name);           // unknown names fall back to neon
+}  // namespace Styles
+
+int slotChannel(const std::string& slot, bool* ok = nullptr);
+int layerZ(const std::string& layer, bool* ok = nullptr);
+const std::vector<std::string>& whereValues();
+
+bool parseColor(const json::Value& v, RGB& out);   // "#RRGGBB", "RRGGBB" or [r,g,b]
+std::string toHex(const RGB& c);
+
+// Builds a style from AI JSON on top of `base`. Throws std::runtime_error on unusable input.
+// Unknown kinds / enum values are dropped, numbers clamped, rule count capped.
+Style styleFromJson(const json::Value& j, const Style& base);
+
+}  // namespace autodeco
