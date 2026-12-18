@@ -28,3 +28,21 @@ Open **My Levels**, tap the **AI** button, type a description (e.g. "icy hard le
 - `src/core/` is plain C++ with no Geode dependency. Test it anywhere: `./tests/run.sh`
 - `src/main.cpp` is the Geode UI layer (button, popup, Gemini request, saving the level).
 - `tools/` holds the original Python implementation (`python -m silicate generate --offline`) used as a reference.
+
+---
+
+# AutoDeco (`autodeco/`)
+
+A second Geode mod in this repo. It decorates a level you have already built, from inside the editor.
+
+- **Button**: an AutoDeco button is added to the editor's toolbar (the undo/redo column, found through `geode.node-ids`).
+- **Popup**: preset selector (Neon / Minimalist / Tech) with colour swatches, a prompt box, **Generate Deco** and **Clear Deco**. With an empty prompt it uses the selected preset; with a prompt it asks the model for a palette and placement rules (Gemini by default; key, model and base URL are in the mod settings).
+- **Layout scan** (`LayoutAnalyzer`): classifies solids, hazards, portals, orbs and pads, merges contiguous solid cells into platform rectangles and regions, and works out which platforms are floating (they get support pillars).
+- **Generation** (`DecoGenerator`): every style, preset or AI, is a palette plus placement rules (edge trim and glow halos, interior fill, pillars, hazard/portal halos, background objects, beat pulses for Neon). Output is capped at 6,000 objects.
+- **Clean removal**: every generated object, triggers included, is in **group 999**. Clear Deco deletes exactly that group. Generating again clears the previous run first.
+- **Colours**: the theme's BG, ground (G1/G2), line and object colours plus six AutoDeco channels (991-996) are set by instant colour triggers at the start of the level, so they apply on playtest and disappear with the group.
+- **IDs come from your APK**: the object IDs, sprite sizes and hazard/portal/orb/pad sets in `autodeco/src/core/DecoCatalog.cpp` were read from the GD 2.2091 object table, not guessed. After spawning, anything the game reports as solid or a hazard is deleted again, so generated decoration cannot have a hitbox.
+
+Build: the *Build AutoDeco* workflow compiles Android 32/64-bit and Windows and uploads `autodeco-geode`. Core tests: `./autodeco/tests/run.sh`.
+
+Not verified in the game yet: the toolbar placement, popup layout, and how the generated looks read in the editor.
