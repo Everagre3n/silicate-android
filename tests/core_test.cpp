@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "../src/core/builder.hpp"
+#include "../src/core/macro.hpp"
 #include "../src/core/planner.hpp"
 
 using namespace silicate;
@@ -26,6 +27,45 @@ int main() {
     bool threw = false;
     try { json::parse("{\"a\":"); } catch (...) { threw = true; }
     CHECK(threw);
+
+    // macro: record/dedupe/serialize/truncate/replay cursor
+    {
+        Macro m;
+        m.record(10, 1, true, true);
+        m.record(10, 1, true, true);   // duplicate press ignored
+        m.record(20, 1, false, true);
+        m.record(20, 1, false, true);  // duplicate release ignored
+        m.record(300, 1, true, false);
+        m.record(1000000, 1, false, false);
+        CHECK(m.actions.size() == 4);
+        auto back = Macro::deserialize(m.serialize());
+        CHECK(back.actions == m.actions && back.tps == kTps);
+        bool bad = false;
+        try { Macro::deserialize("SMACx"); } catch (...) { bad = true; }
+        CHECK(bad);
+        bad = false;
+        try { auto s = m.serialize(); s.pop_back(); Macro::deserialize(s); } catch (...) { bad = true; }
+        CHECK(bad);
+        size_t cur = 0; std::vector<uint32_t> seen;
+        for (uint32_t f = 0; f < 400; ++f) m.at(cur, f, [&](Action const& a) { seen.push_back(a.frame); });
+        CHECK((seen == std::vector<uint32_t>{10, 20, 300}));
+        m.truncate(20);
+        CHECK(m.actions.size() == 1 && m.held(1, true, 20));
+        Macro r; r.record(5, 1, true, true); r.truncate(5);
+        CHECK(r.actions.empty());
+    }
+    // step clock: same total ticks regardless of display frame rate; speed scales it
+    {
+        StepClock a, b;
+        uint32_t na = 0, nb = 0;
+        for (int i = 0; i < 60; ++i) na += a.advance(1.0 / 60);
+        for (int i = 0; i < 144; ++i) nb += b.advance(1.0 / 144);
+        CHECK(na == 240 && nb == 240);
+        StepClock s; s.speed = 0.25; uint32_t ns = 0;
+        for (int i = 0; i < 60; ++i) ns += s.advance(1.0 / 60);
+        CHECK(ns == 60);
+        StepClock g; CHECK(g.advance(100.0) == 32 && g.acc == 0);
+    }
 
     // determinism + header
     CHECK(build(5, "hard").raw() == build(5, "hard").raw());
