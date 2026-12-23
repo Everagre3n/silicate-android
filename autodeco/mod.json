@@ -31,6 +31,12 @@
 			"description": "Model id used for prompt styles. Default is the free-tier Gemini Flash model.",
 			"default": "gemini-flash-latest"
 		},
+		"fallback-models": {
+			"type": "bool",
+			"name": "Fall back to lighter models",
+			"description": "If the model keeps returning 503/429, retry with gemini-flash-lite-latest and then gemini-2.5-flash-lite.",
+			"default": true
+		},
 		"api-base-url": {
 			"type": "string",
 			"name": "API base URL",

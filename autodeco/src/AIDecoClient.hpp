@@ -15,8 +15,8 @@ class AIDecoClient {
 public:
     using Callback = std::function<void(bool ok, Style style, std::string error, int httpCode)>;  // httpCode: 0 = no response
 
-    // Uses the mod settings: api-key, model, api-base-url. Calls `cb` on the main thread.
-    void request(std::string const& prompt, std::string const& layoutSummaryJson, Style const& base, Callback cb);
+    // Uses the mod settings api-key and api-base-url; `model` is chosen by the caller (it may be a fallback). Calls `cb` on the main thread.
+    void request(std::string const& prompt, std::string const& layoutSummaryJson, Style const& base, std::string const& model, Callback cb);
     bool busy() const { return m_busy; }
 
 private:

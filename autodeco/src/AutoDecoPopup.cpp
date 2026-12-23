@@ -121,7 +121,9 @@ void AutoDecoPopup::onGenerate(CCObject*) {
 
     auto layout = LayoutAnalyzer::analyze(LayoutScanner::scan());
     if (layout.empty()) return setStatus("The level has no objects to decorate yet.");
-    m_pending = {prompt, LayoutAnalyzer::summaryJson(layout), base, 0};
+    auto* mod = Mod::get();
+    m_pending = {prompt, LayoutAnalyzer::summaryJson(layout), base,
+                 AIProtocol::modelChain(mod->getSettingValue<std::string>("model"), mod->getSettingValue<bool>("fallback-models")), 0};
     m_generateBtn->setEnabled(false);
     sendAiRequest();
 }
@@ -132,16 +134,19 @@ void AutoDecoPopup::retryTick(float) {
 }
 
 void AutoDecoPopup::sendAiRequest() {
-    setStatus(m_pending.attempt ? "Asking the model again (" + std::to_string(m_pending.attempt) + "/" + std::to_string(MAX_RETRIES) + ")..."
-                                : "Asking the model for a style...");
-    m_ai.request(m_pending.prompt, m_pending.layoutJson, m_pending.base,
+    std::string const& model = AIProtocol::modelForAttempt(m_pending.chain, m_pending.attempt);
+    setStatus(m_pending.attempt ? "Asking " + model + " (try " + std::to_string(m_pending.attempt + 1) + "/" +
+                                      std::to_string(AIProtocol::maxAttempts(m_pending.chain)) + ")..."
+                                : "Asking " + model + " for a style...");
+    m_ai.request(m_pending.prompt, m_pending.layoutJson, m_pending.base, model,
                  [this](bool ok, Style style, std::string error, int httpCode) {
-        if (!ok && AIProtocol::isRetryable(httpCode) && m_pending.attempt < MAX_RETRIES) {
+        if (!ok && AIProtocol::isRetryable(httpCode) && m_pending.attempt + 1 < AIProtocol::maxAttempts(m_pending.chain)) {
             int wait = AIProtocol::retryDelaySeconds(m_pending.attempt);
             ++m_pending.attempt;
             setStatus((httpCode > 0 ? "The model is busy (HTTP " + std::to_string(httpCode) + ")" : std::string("Connection problem")) +
-                      ". Retrying in " + std::to_string(wait) + "s (" + std::to_string(m_pending.attempt) + "/" +
-                      std::to_string(MAX_RETRIES) + ")...");
+                      ". Retrying with " + AIProtocol::modelForAttempt(m_pending.chain, m_pending.attempt) + " in " +
+                      std::to_string(wait) + "s (" + std::to_string(m_pending.attempt + 1) + "/" +
+                      std::to_string(AIProtocol::maxAttempts(m_pending.chain)) + ")...");
             m_waiting = true;
             this->scheduleOnce(schedule_selector(AutoDecoPopup::retryTick), (float)wait);
             return;

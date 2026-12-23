@@ -1,5 +1,6 @@
 #include "AIProtocol.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <stdexcept>
 
@@ -71,6 +72,20 @@ std::string AIProtocol::endpointFor(const std::string& baseUrl, const std::strin
 
 bool AIProtocol::isRetryable(int code) {
     return code <= 0 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
+}
+
+std::vector<std::string> AIProtocol::modelChain(const std::string& configured, bool fallback) {
+    std::vector<std::string> c{configured.empty() ? std::string("gemini-flash-latest") : configured};
+    if (fallback) {
+        for (const char* m : {"gemini-flash-lite-latest", "gemini-2.5-flash-lite"})
+            if (std::find(c.begin(), c.end(), std::string(m)) == c.end()) c.push_back(m);
+    }
+    return c;
+}
+int AIProtocol::maxAttempts(const std::vector<std::string>& chain) { return (int)chain.size() * 2; }
+const std::string& AIProtocol::modelForAttempt(const std::vector<std::string>& chain, int attempt) {
+    size_t i = (size_t)(attempt < 0 ? 0 : attempt / 2);
+    return chain[i < chain.size() ? i : chain.size() - 1];
 }
 
 int AIProtocol::retryDelaySeconds(int attempt) {

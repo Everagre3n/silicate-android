@@ -2,6 +2,7 @@
 // No networking here (AIDecoClient does that), so it is natively testable.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "Style.hpp"
 
@@ -12,6 +13,10 @@ constexpr int MAX_RETRIES = 3;
 struct AIProtocol {
     // Transient failures worth retrying: network drop (code <= 0), rate limit, Gemini overload/outage.
     static bool isRetryable(int httpCode);
+    // Two attempts per model, then the next lighter model; the configured model always goes first.
+    static std::vector<std::string> modelChain(const std::string& configured, bool fallback);
+    static int maxAttempts(const std::vector<std::string>& chain);
+    static const std::string& modelForAttempt(const std::vector<std::string>& chain, int attempt);
     // Seconds to wait before retry number `attempt` (0-based): 3, 8, 15.
     static int retryDelaySeconds(int attempt);
     static std::string systemPrompt();

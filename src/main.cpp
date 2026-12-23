@@ -23,7 +23,7 @@ protected:
     CCMenuItemSpriteExtra* m_goBtn = nullptr;
     async::TaskHolder<web::WebResponse> m_task;
     bool m_busy = false;
-    struct Pending { std::string key, model, diff, user; int attempt = 0; } m_pending;
+    struct Pending { std::string key, diff, user; std::vector<std::string> chain; int attempt = 0; } m_pending;
 
     bool setup() {
         setTitle("Silicate AI Level Generator");
@@ -68,7 +68,8 @@ protected:
         Mod::get()->setSettingValue<std::string>("api-key", key);
 
         m_pending.key = key;
-        m_pending.model = Mod::get()->getSettingValue<std::string>("model");
+        m_pending.chain = silicate::modelChain(Mod::get()->getSettingValue<std::string>("model"),
+                                               Mod::get()->getSettingValue<bool>("fallback-models"));
         m_pending.diff = Mod::get()->getSettingValue<std::string>("difficulty");
         m_pending.user = silicate::userPrompt(m_prompt->getString(), m_pending.diff, "", 0);
         m_pending.attempt = 0;
@@ -85,17 +86,19 @@ protected:
         req.timeout(asp::Duration::fromSecs(90));
 
         m_busy = true;
-        setStatus("Asking " + m_pending.model + " for a plan..." +
-                  (m_pending.attempt ? " (retry " + std::to_string(m_pending.attempt) + "/" + std::to_string(silicate::MAX_RETRIES) + ")" : ""));
-        m_task.spawn(req.post(silicate::endpointFor(m_pending.model)), [this](web::WebResponse res) {
+        std::string const& model = silicate::modelForAttempt(m_pending.chain, m_pending.attempt);
+        setStatus("Asking " + model + " for a plan..." +
+                  (m_pending.attempt ? " (try " + std::to_string(m_pending.attempt + 1) + "/" + std::to_string(silicate::maxAttempts(m_pending.chain)) + ")" : ""));
+        m_task.spawn(req.post(silicate::endpointFor(model)), [this](web::WebResponse res) {
             if (!res.ok()) {
                 int code = res.code();
-                if (silicate::isRetryableStatus(code) && m_pending.attempt < silicate::MAX_RETRIES) {
+                if (silicate::isRetryableStatus(code) && m_pending.attempt + 1 < silicate::maxAttempts(m_pending.chain)) {
                     int wait = silicate::retryDelaySeconds(m_pending.attempt);
                     ++m_pending.attempt;
                     setStatus((code > 0 ? "Gemini is busy (HTTP " + std::to_string(code) + ")" : std::string("Connection problem")) +
-                              ". Retrying in " + std::to_string(wait) + "s (" + std::to_string(m_pending.attempt) + "/" +
-                              std::to_string(silicate::MAX_RETRIES) + ")...");
+                              ". Retrying with " + silicate::modelForAttempt(m_pending.chain, m_pending.attempt) + " in " +
+                              std::to_string(wait) + "s (" + std::to_string(m_pending.attempt + 1) + "/" +
+                              std::to_string(silicate::maxAttempts(m_pending.chain)) + ")...");
                     this->scheduleOnce(schedule_selector(SilicatePopup::retryTick), (float)wait);  // m_busy stays true
                     return;
                 }

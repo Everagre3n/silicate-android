@@ -1,6 +1,7 @@
 // Gemini request/response handling (no networking here) and the offline planner.
 #pragma once
 #include <cctype>
+#include <algorithm>
 #include <string>
 
 #include "json.hpp"
@@ -85,6 +86,21 @@ inline bool isRetryableStatus(int code) {
 inline int retryDelaySeconds(int attempt) {
     static const int d[] = {3, 8, 15};
     return d[attempt < 0 ? 0 : attempt > 2 ? 2 : attempt];
+}
+
+// Model fallback: two attempts per model, then the next lighter model. The configured model always goes first.
+inline std::vector<std::string> modelChain(const std::string& configured, bool fallback) {
+    std::vector<std::string> c{configured.empty() ? std::string("gemini-flash-latest") : configured};
+    if (fallback) {
+        for (const char* m : {"gemini-flash-lite-latest", "gemini-2.5-flash-lite"})
+            if (std::find(c.begin(), c.end(), std::string(m)) == c.end()) c.push_back(m);
+    }
+    return c;
+}
+inline int maxAttempts(const std::vector<std::string>& chain) { return (int)chain.size() * 2; }
+inline const std::string& modelForAttempt(const std::vector<std::string>& chain, int attempt) {
+    size_t i = (size_t)(attempt < 0 ? 0 : attempt / 2);
+    return chain[i < chain.size() ? i : chain.size() - 1];
 }
 
 // Human-readable message for an HTTP error from Gemini.

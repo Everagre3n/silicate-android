@@ -25,7 +25,7 @@ protected:
     std::optional<Style> m_aiStyle;  // last style returned by the model (shown in the swatches until a preset is picked)
     AIDecoClient m_ai;
     // Retry state for the current prompt request
-    struct Pending { std::string prompt, layoutJson; Style base; int attempt = 0; } m_pending;
+    struct Pending { std::string prompt, layoutJson; Style base; std::vector<std::string> chain; int attempt = 0; } m_pending;
     bool m_waiting = false;  // true while a retry is scheduled
 
     bool setup();

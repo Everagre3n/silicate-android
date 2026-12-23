@@ -151,6 +151,12 @@ int main() {
     CHECK(AIProtocol::isRetryable(503) && AIProtocol::isRetryable(429) && AIProtocol::isRetryable(0));
     CHECK(!AIProtocol::isRetryable(400) && !AIProtocol::isRetryable(401) && !AIProtocol::isRetryable(404));
     CHECK(AIProtocol::retryDelaySeconds(0) == 3 && AIProtocol::retryDelaySeconds(2) == 15 && AIProtocol::retryDelaySeconds(7) == 15);
+    {
+        auto ch = AIProtocol::modelChain("gemini-flash-latest", true);
+        CHECK(ch.size() == 3 && AIProtocol::maxAttempts(ch) == 6);
+        CHECK(AIProtocol::modelForAttempt(ch, 1) == ch[0] && AIProtocol::modelForAttempt(ch, 2) == ch[1] && AIProtocol::modelForAttempt(ch, 99) == ch[2]);
+        CHECK(AIProtocol::modelChain("x", false).size() == 1 && AIProtocol::modelChain("gemini-flash-lite-latest", true).size() == 2);
+    }
     CHECK(AIProtocol::describeError(503, "{}").find("overloaded") != std::string::npos);
     CHECK(AIProtocol::describeError(429, R"({"error":{"message":"quota"}})").find("rate limit") != std::string::npos);
     CHECK(AIProtocol::endpointFor("https://x.test/v1beta/", "gemini/../flash").find('/', 24) == std::string::npos ||

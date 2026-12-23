@@ -10,10 +10,9 @@ using namespace geode::prelude;
 
 namespace autodeco {
 
-void AIDecoClient::request(std::string const& prompt, std::string const& layoutSummaryJson, Style const& base, Callback cb) {
+void AIDecoClient::request(std::string const& prompt, std::string const& layoutSummaryJson, Style const& base, std::string const& model, Callback cb) {
     auto* mod = Mod::get();
     std::string key = mod->getSettingValue<std::string>("api-key");
-    std::string model = mod->getSettingValue<std::string>("model");
     std::string baseUrl = mod->getSettingValue<std::string>("api-base-url");
     if (key.empty()) return cb(false, base, "No API key. Add your Gemini key in AutoDeco's mod settings.", 400);
     if (model.empty()) return cb(false, base, "No model set in AutoDeco's mod settings.", 400);

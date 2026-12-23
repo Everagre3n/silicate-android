@@ -86,6 +86,13 @@ int main() {
     CHECK(isRetryableStatus(503) && isRetryableStatus(429) && isRetryableStatus(0) && isRetryableStatus(500));
     CHECK(!isRetryableStatus(400) && !isRetryableStatus(403) && !isRetryableStatus(404));
     CHECK(retryDelaySeconds(0) == 3 && retryDelaySeconds(1) == 8 && retryDelaySeconds(2) == 15 && retryDelaySeconds(9) == 15);
+    {
+        auto ch = modelChain("gemini-flash-latest", true);
+        CHECK(ch.size() == 3 && ch[0] == "gemini-flash-latest" && maxAttempts(ch) == 6);
+        CHECK(modelForAttempt(ch, 0) == ch[0] && modelForAttempt(ch, 1) == ch[0] && modelForAttempt(ch, 2) == ch[1] && modelForAttempt(ch, 5) == ch[2] && modelForAttempt(ch, 99) == ch[2]);
+        CHECK(modelChain("my-model", false).size() == 1 && modelChain("", true)[0] == "gemini-flash-latest");
+        CHECK(modelChain("gemini-flash-lite-latest", true).size() == 2);  // no duplicate
+    }
     CHECK(describeError(503, "{}").find("overloaded") != std::string::npos);
     CHECK(describeError(429, R"({"error":{"message":"quota"}})").find("rate limit") != std::string::npos);
     CHECK(endpointFor("a/../b:c").find('/', 50) == std::string::npos || endpointFor("a/b").find("models/ab:") != std::string::npos);
