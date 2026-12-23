@@ -5,6 +5,7 @@
 
 #include "DecoApplier.hpp"
 #include "LayoutScanner.hpp"
+#include "core/AIProtocol.hpp"
 #include "core/DecoGenerator.hpp"
 #include "core/LayoutAnalyzer.hpp"
 
@@ -111,7 +112,7 @@ void AutoDecoPopup::onClear(CCObject*) {
 }
 
 void AutoDecoPopup::onGenerate(CCObject*) {
-    if (m_ai.busy()) return;
+    if (m_ai.busy() || m_waiting) return;
     if (!LevelEditorLayer::get()) return setStatus("Open a level in the editor first.");
 
     std::string prompt = m_prompt->getString();
@@ -120,9 +121,31 @@ void AutoDecoPopup::onGenerate(CCObject*) {
 
     auto layout = LayoutAnalyzer::analyze(LayoutScanner::scan());
     if (layout.empty()) return setStatus("The level has no objects to decorate yet.");
-    setStatus("Asking the model for a style...");
+    m_pending = {prompt, LayoutAnalyzer::summaryJson(layout), base, 0};
     m_generateBtn->setEnabled(false);
-    m_ai.request(prompt, LayoutAnalyzer::summaryJson(layout), base, [this](bool ok, Style style, std::string error) {
+    sendAiRequest();
+}
+
+void AutoDecoPopup::retryTick(float) {
+    m_waiting = false;
+    sendAiRequest();
+}
+
+void AutoDecoPopup::sendAiRequest() {
+    setStatus(m_pending.attempt ? "Asking the model again (" + std::to_string(m_pending.attempt) + "/" + std::to_string(MAX_RETRIES) + ")..."
+                                : "Asking the model for a style...");
+    m_ai.request(m_pending.prompt, m_pending.layoutJson, m_pending.base,
+                 [this](bool ok, Style style, std::string error, int httpCode) {
+        if (!ok && AIProtocol::isRetryable(httpCode) && m_pending.attempt < MAX_RETRIES) {
+            int wait = AIProtocol::retryDelaySeconds(m_pending.attempt);
+            ++m_pending.attempt;
+            setStatus((httpCode > 0 ? "The model is busy (HTTP " + std::to_string(httpCode) + ")" : std::string("Connection problem")) +
+                      ". Retrying in " + std::to_string(wait) + "s (" + std::to_string(m_pending.attempt) + "/" +
+                      std::to_string(MAX_RETRIES) + ")...");
+            m_waiting = true;
+            this->scheduleOnce(schedule_selector(AutoDecoPopup::retryTick), (float)wait);
+            return;
+        }
         m_generateBtn->setEnabled(true);
         if (!ok) return setStatus(error);
         m_aiStyle = style;

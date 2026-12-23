@@ -23,6 +23,7 @@ protected:
     CCMenuItemSpriteExtra* m_goBtn = nullptr;
     async::TaskHolder<web::WebResponse> m_task;
     bool m_busy = false;
+    struct Pending { std::string key, model, diff, user; int attempt = 0; } m_pending;
 
     bool setup() {
         setTitle("Silicate AI Level Generator");
@@ -66,30 +67,48 @@ protected:
         if (key.empty()) return setStatus("Enter your Gemini API key first.");
         Mod::get()->setSettingValue<std::string>("api-key", key);
 
-        auto model = Mod::get()->getSettingValue<std::string>("model");
-        auto diff = Mod::get()->getSettingValue<std::string>("difficulty");
-        auto user = silicate::userPrompt(m_prompt->getString(), diff, "", 0);
+        m_pending.key = key;
+        m_pending.model = Mod::get()->getSettingValue<std::string>("model");
+        m_pending.diff = Mod::get()->getSettingValue<std::string>("difficulty");
+        m_pending.user = silicate::userPrompt(m_prompt->getString(), m_pending.diff, "", 0);
+        m_pending.attempt = 0;
+        sendRequest();
+    }
 
+    void retryTick(float) { sendRequest(); }
+
+    void sendRequest() {
         web::WebRequest req;
-        req.header("x-goog-api-key", key);
+        req.header("x-goog-api-key", m_pending.key);
         req.header("Content-Type", "application/json");
-        req.bodyString(silicate::requestBody(user));
+        req.bodyString(silicate::requestBody(m_pending.user));
         req.timeout(asp::Duration::fromSecs(90));
 
         m_busy = true;
-        setStatus("Asking " + model + " for a plan...");
-        m_task.spawn(req.post(silicate::endpointFor(model)), [this, diff](web::WebResponse res) {
-            m_busy = false;
+        setStatus("Asking " + m_pending.model + " for a plan..." +
+                  (m_pending.attempt ? " (retry " + std::to_string(m_pending.attempt) + "/" + std::to_string(silicate::MAX_RETRIES) + ")" : ""));
+        m_task.spawn(req.post(silicate::endpointFor(m_pending.model)), [this](web::WebResponse res) {
             if (!res.ok()) {
-                return setStatus(res.code() > 0
-                    ? silicate::describeError(res.code(), res.string().unwrapOr(""))
-                    : "Network error - check your connection.");
+                int code = res.code();
+                if (silicate::isRetryableStatus(code) && m_pending.attempt < silicate::MAX_RETRIES) {
+                    int wait = silicate::retryDelaySeconds(m_pending.attempt);
+                    ++m_pending.attempt;
+                    setStatus((code > 0 ? "Gemini is busy (HTTP " + std::to_string(code) + ")" : std::string("Connection problem")) +
+                              ". Retrying in " + std::to_string(wait) + "s (" + std::to_string(m_pending.attempt) + "/" +
+                              std::to_string(silicate::MAX_RETRIES) + ")...");
+                    this->scheduleOnce(schedule_selector(SilicatePopup::retryTick), (float)wait);  // m_busy stays true
+                    return;
+                }
+                m_busy = false;
+                return setStatus(code > 0 ? silicate::describeError(code, res.string().unwrapOr(""))
+                                          : "Network error - check your connection.");
             }
+            m_busy = false;
             try {
                 uint64_t seed = (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
                 silicate::Rng rng(seed);
                 auto plan = silicate::parseResponse(res.string().unwrapOr(""), rng);
-                plan.difficulty = diff;
+                plan.difficulty = m_pending.diff;
                 finish(plan, seed);
             } catch (std::exception const& ex) {
                 setStatus(std::string("Failed: ") + ex.what());

@@ -83,6 +83,10 @@ int main() {
     threw = false;
     try { parseResponse(R"({"candidates":[]})", rng); } catch (const std::exception&) { threw = true; }
     CHECK(threw);
+    CHECK(isRetryableStatus(503) && isRetryableStatus(429) && isRetryableStatus(0) && isRetryableStatus(500));
+    CHECK(!isRetryableStatus(400) && !isRetryableStatus(403) && !isRetryableStatus(404));
+    CHECK(retryDelaySeconds(0) == 3 && retryDelaySeconds(1) == 8 && retryDelaySeconds(2) == 15 && retryDelaySeconds(9) == 15);
+    CHECK(describeError(503, "{}").find("overloaded") != std::string::npos);
     CHECK(describeError(429, R"({"error":{"message":"quota"}})").find("rate limit") != std::string::npos);
     CHECK(endpointFor("a/../b:c").find('/', 50) == std::string::npos || endpointFor("a/b").find("models/ab:") != std::string::npos);
 

@@ -69,6 +69,15 @@ std::string AIProtocol::endpointFor(const std::string& baseUrl, const std::strin
     return b + "/models/" + m + ":generateContent";
 }
 
+bool AIProtocol::isRetryable(int code) {
+    return code <= 0 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
+}
+
+int AIProtocol::retryDelaySeconds(int attempt) {
+    static const int d[] = {3, 8, 15};
+    return d[attempt < 0 ? 0 : attempt > 2 ? 2 : attempt];
+}
+
 std::string AIProtocol::describeError(int code, const std::string& body) {
     std::string msg;
     try {
@@ -78,7 +87,8 @@ std::string AIProtocol::describeError(int code, const std::string& body) {
     const char* hint = code == 400 ? " (check the API key and model name)"
                      : code == 403 ? " (key rejected or not allowed for this model)"
                      : code == 404 ? " (unknown model name or endpoint)"
-                     : code == 429 ? " (rate limit; wait a minute or pick another model)" : "";
+                     : code == 429 ? " (rate limit; wait a minute or pick another model)"
+                     : (code == 500 || code == 502 || code == 503 || code == 504) ? " (the model is overloaded; try again or pick a lighter model)" : "";
     return "HTTP " + std::to_string(code) + ": " + msg + hint;
 }
 

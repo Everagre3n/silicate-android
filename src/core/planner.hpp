@@ -76,6 +76,17 @@ inline std::string endpointFor(const std::string& model) {
     return "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent";
 }
 
+// Transient failures worth retrying: network drop (code <= 0), rate limit, and Gemini-side overload/outage.
+constexpr int MAX_RETRIES = 3;
+inline bool isRetryableStatus(int code) {
+    return code <= 0 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
+}
+// Seconds to wait before retry number `attempt` (0-based): 3, 8, 15.
+inline int retryDelaySeconds(int attempt) {
+    static const int d[] = {3, 8, 15};
+    return d[attempt < 0 ? 0 : attempt > 2 ? 2 : attempt];
+}
+
 // Human-readable message for an HTTP error from Gemini.
 inline std::string describeError(int code, const std::string& body) {
     std::string msg;
@@ -86,7 +97,8 @@ inline std::string describeError(int code, const std::string& body) {
     const char* hint = code == 400 ? " (check the API key and model name)"
                      : code == 403 ? " (key rejected or not allowed for this model)"
                      : code == 404 ? " (unknown model name)"
-                     : code == 429 ? " (free-tier rate limit; wait a minute or pick another model)" : "";
+                     : code == 429 ? " (free-tier rate limit; wait a minute or pick another model)"
+                     : (code == 500 || code == 502 || code == 503 || code == 504) ? " (Gemini is overloaded; try again or pick a lighter model)" : "";
     return "Gemini HTTP " + std::to_string(code) + ": " + msg + hint;
 }
 

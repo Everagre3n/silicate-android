@@ -148,6 +148,10 @@ int main() {
     bool threw = false;
     try { AIProtocol::parseResponse(R"({"candidates":[]})", ai); } catch (const std::exception&) { threw = true; }
     CHECK(threw);
+    CHECK(AIProtocol::isRetryable(503) && AIProtocol::isRetryable(429) && AIProtocol::isRetryable(0));
+    CHECK(!AIProtocol::isRetryable(400) && !AIProtocol::isRetryable(401) && !AIProtocol::isRetryable(404));
+    CHECK(AIProtocol::retryDelaySeconds(0) == 3 && AIProtocol::retryDelaySeconds(2) == 15 && AIProtocol::retryDelaySeconds(7) == 15);
+    CHECK(AIProtocol::describeError(503, "{}").find("overloaded") != std::string::npos);
     CHECK(AIProtocol::describeError(429, R"({"error":{"message":"quota"}})").find("rate limit") != std::string::npos);
     CHECK(AIProtocol::endpointFor("https://x.test/v1beta/", "gemini/../flash").find('/', 24) == std::string::npos ||
           AIProtocol::endpointFor("https://x.test/v1beta/", "a b").find("models/ab:") != std::string::npos);

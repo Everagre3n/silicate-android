@@ -13,7 +13,7 @@ namespace autodeco {
 
 class AIDecoClient {
 public:
-    using Callback = std::function<void(bool ok, Style style, std::string error)>;
+    using Callback = std::function<void(bool ok, Style style, std::string error, int httpCode)>;  // httpCode: 0 = no response
 
     // Uses the mod settings: api-key, model, api-base-url. Calls `cb` on the main thread.
     void request(std::string const& prompt, std::string const& layoutSummaryJson, Style const& base, Callback cb);

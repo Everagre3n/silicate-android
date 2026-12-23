@@ -7,7 +7,13 @@
 
 namespace autodeco {
 
+constexpr int MAX_RETRIES = 3;
+
 struct AIProtocol {
+    // Transient failures worth retrying: network drop (code <= 0), rate limit, Gemini overload/outage.
+    static bool isRetryable(int httpCode);
+    // Seconds to wait before retry number `attempt` (0-based): 3, 8, 15.
+    static int retryDelaySeconds(int attempt);
     static std::string systemPrompt();
     // userPrompt + layout summary -> request JSON for POST .../models/{model}:generateContent
     static std::string requestBody(const std::string& userPrompt, const std::string& layoutSummaryJson);

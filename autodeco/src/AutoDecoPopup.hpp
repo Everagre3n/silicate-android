@@ -24,6 +24,9 @@ protected:
     int m_presetIndex = 0;
     std::optional<Style> m_aiStyle;  // last style returned by the model (shown in the swatches until a preset is picked)
     AIDecoClient m_ai;
+    // Retry state for the current prompt request
+    struct Pending { std::string prompt, layoutJson; Style base; int attempt = 0; } m_pending;
+    bool m_waiting = false;  // true while a retry is scheduled
 
     bool setup();
     void onPrev(cocos2d::CCObject*);
@@ -34,6 +37,8 @@ protected:
     void showPalette(Palette const& p);
     void setStatus(std::string const& s);
     void runStyle(Style const& style);
+    void sendAiRequest();
+    void retryTick(float);
 };
 
 }  // namespace autodeco
