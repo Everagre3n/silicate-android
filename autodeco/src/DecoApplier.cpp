@@ -64,7 +64,7 @@ ApplyResult DecoApplier::apply(const DecoPlan& plan) {
     if (!layer || !ui) { res.error = "The editor is not open."; return res; }
     if (plan.objects.empty() && plan.triggers.empty()) { res.error = "Nothing to generate."; return res; }
 
-    gd::string setup = buildObjectString(plan);
+    std::string setup = buildObjectString(plan);
     auto* created = layer->createObjectsFromString(setup, true, true);
     if (!created) { res.error = "The editor refused the generated objects."; return res; }
 

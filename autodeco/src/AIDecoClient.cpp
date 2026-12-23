@@ -27,7 +27,7 @@ void AIDecoClient::request(std::string const& prompt, std::string const& layoutS
     req.header("x-goog-api-key", key);
     req.header("Content-Type", "application/json");
     req.bodyString(AIProtocol::requestBody(prompt, layoutSummaryJson));
-    req.timeout(std::chrono::seconds(90));
+    req.timeout(asp::Duration::fromSecs(90));
 
     m_task.spawn(req.post(AIProtocol::endpointFor(baseUrl, model)), [this](web::WebResponse res) {
         m_busy = false;

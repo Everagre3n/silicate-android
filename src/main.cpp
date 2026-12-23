@@ -74,7 +74,7 @@ protected:
         req.header("x-goog-api-key", key);
         req.header("Content-Type", "application/json");
         req.bodyString(silicate::requestBody(user));
-        req.timeout(std::chrono::seconds(90));
+        req.timeout(asp::Duration::fromSecs(90));
 
         m_busy = true;
         setStatus("Asking " + model + " for a plan...");
@@ -99,7 +99,7 @@ protected:
 
     void finish(silicate::Plan const& plan, uint64_t seed) {
         auto level = silicate::compileLevel(plan, seed);
-        auto packed = ZipUtils::compressString(level.raw(), false, 11);
+        auto packed = ZipUtils::compressString(level.raw(), false, 11, 0);
 
         auto gj = GJGameLevel::create();
         gj->m_levelName = plan.name;
