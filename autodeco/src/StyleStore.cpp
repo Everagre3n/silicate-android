@@ -14,7 +14,8 @@ namespace autodeco {
 
 namespace {
 fs::path dir() {
-    auto d = Mod::get()->getSaveDir() / "learned";
+    // Geode 6: getSaveDir() is a geode::Path; go through its string form to get a std::filesystem::path.
+    fs::path d = fs::path(std::string(Mod::get()->getSaveDir().string())) / "learned";
     std::error_code ec;
     fs::create_directories(d, ec);
     return d;
