@@ -24,6 +24,19 @@ std::string num(double v) {
 }
 std::string i(int v) { return std::to_string(v); }
 
+// Deletes objects through the editor's own "delete selected" path. A bare deleteObject() loop left the
+// editor's selection list and trigger bookkeeping pointing at freed objects (heap corruption on the next delete).
+void deleteThroughEditor(std::vector<GameObject*> const& objs) {
+    auto* ui = EditorUI::get();
+    if (!ui || objs.empty()) return;
+    ui->deselectAll();
+    auto* arr = CCArray::create();
+    for (auto* o : objs) arr->addObject(o);
+    ui->selectObjects(arr, true);
+    ui->onDeleteSelected(nullptr);
+    ui->deselectAll();
+}
+
 // Object keys (level save format): 1 id, 2 x, 3 y, 6 rotation, 21 main colour channel, 24 z layer,
 // 25 z order, 32/128/129 scale, 57 groups, 103 high detail.
 void writeObject(std::string& out, const Placement& p) {
@@ -75,7 +88,7 @@ ApplyResult DecoApplier::apply(const DecoPlan& plan) {
         bool deco = obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || obj->m_isTrigger;
         if (!deco) bad.push_back(obj); else ++res.created;
     }
-    for (auto* obj : bad) ui->deleteObject(obj, true);
+    deleteThroughEditor(bad);
     res.rejected = (int)bad.size();
     return res;
 }
@@ -90,7 +103,7 @@ int DecoApplier::clear() {
             if (LayoutScanner::isGenerated(obj)) doomed.push_back(obj);
         }
     }
-    for (auto* obj : doomed) ui->deleteObject(obj, true);
+    deleteThroughEditor(doomed);
     return (int)doomed.size();
 }
 
