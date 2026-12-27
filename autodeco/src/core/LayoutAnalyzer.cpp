@@ -130,6 +130,22 @@ Layout LayoutAnalyzer::analyze(const std::vector<RawObject>& objects) {
     return L;
 }
 
+std::string LayoutAnalyzer::describeScan(const std::vector<RawObject>& objects) {
+    int solid = 0, hazard = 0, portal = 0, deco = 0, other = 0;
+    for (auto& o : objects) {
+        if (o.isDecoration) { ++deco; continue; }
+        switch (classify(o)) {
+            case Category::Solid: ++solid; break;
+            case Category::Hazard: ++hazard; break;
+            case Category::Portal: case Category::Orb: case Category::Pad: ++portal; break;
+            case Category::Other: ++other; break;
+        }
+    }
+    return "Scanned " + std::to_string(objects.size()) + " objects: " + std::to_string(solid) + " solid blocks, " +
+           std::to_string(hazard) + " hazards, " + std::to_string(portal) + " portals/orbs/pads, " +
+           std::to_string(deco) + " decoration, " + std::to_string(other) + " other.";
+}
+
 std::string LayoutAnalyzer::summaryJson(const Layout& L, size_t maxItems) {
     using json::Value;
     Value root = Value::object();

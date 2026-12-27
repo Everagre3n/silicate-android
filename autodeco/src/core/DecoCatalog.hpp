@@ -16,6 +16,7 @@ struct DecoVariant {
 const std::vector<DecoVariant>* decoVariants(const std::string& kind);
 bool isKnownKind(const std::string& kind);
 const std::vector<std::string>& allKinds();
+std::vector<int> allCatalogIds();  // every ID in the catalogue (to ask the game which ones are really decoration)
 
 // IDs used when classifying what the user already built (also from the APK object table).
 bool isHazardId(int id);

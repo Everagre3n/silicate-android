@@ -2,6 +2,7 @@
 // Every generated object (including triggers) is put in group 999, so "Clear" can find them.
 #pragma once
 #include <string>
+#include <unordered_set>
 
 #include "core/DecoTypes.hpp"
 
@@ -14,8 +15,17 @@ struct ApplyResult {
     std::string error;     // non-empty on failure
 };
 
+struct DecoIds {
+    std::unordered_set<int> ids;  // catalogue objects the game classes as decoration
+    bool reliable = false;        // false: the game's answers failed their sanity check, so nothing was filtered
+    int checked = 0;
+};
+
 class DecoApplier {
 public:
+    // Asks the game for the real type of every catalogue object (cached for the session). Sentinels (a spike must be a
+    // hazard, a block solid) prove the answers can be trusted before they are used to filter anything.
+    static DecoIds const& decorationIds();
     // Level-string text for a plan (exposed for tests and debugging).
     static std::string buildObjectString(const DecoPlan& plan);
     static ApplyResult apply(const DecoPlan& plan);

@@ -173,7 +173,7 @@ void addColors(const Style& S, DecoPlan& plan) {
 
 }  // namespace
 
-DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed) {
+DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed, const std::unordered_set<int>* allowed) {
     DecoPlan plan;
     addColors(S, plan);
     if (L.empty()) return plan;
@@ -193,6 +193,11 @@ DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed)
             vars = &learnedVariant;
         } else {
             vars = decoVariants(r.kind);
+            if (vars && allowed) {  // keep only objects the game confirmed are decoration
+                for (auto& v : *vars) if (allowed->count(v.id)) learnedVariant.push_back(v);
+                if (learnedVariant.empty()) { ++plan.skippedRules; continue; }
+                vars = &learnedVariant;
+            }
         }
         if (!vars || vars->empty()) continue;
         c.ruleIndex = (int)i;

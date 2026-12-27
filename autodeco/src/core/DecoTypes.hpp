@@ -112,6 +112,7 @@ struct DecoPlan {
     std::vector<TriggerPlacement> triggers;
     std::vector<ChannelColor> colors;  // channel defaults (also emitted as start triggers)
     bool truncated = false;
+    int skippedRules = 0;  // rules dropped because the game treats all their objects as solid/hazards
 };
 
 }  // namespace autodeco

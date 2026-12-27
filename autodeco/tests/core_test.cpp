@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <set>
+#include <unordered_set>
 
 #include "../src/core/AIProtocol.hpp"
 #include "../src/core/DecoCatalog.hpp"
@@ -119,6 +120,27 @@ int main() {
             int x = (int)(o.x / 30), y = (int)(o.y / 30);
             CHECK(!(x >= 6 && x <= 11 && y == 1));  // the enclosed middle row of the tower
         }
+    }
+    // runtime decoration filter: ids the game says are solid are never emitted
+    {
+        std::unordered_set<int> ok;
+        for (auto id : allCatalogIds()) if (!(id >= 69 && id <= 74) && !(id >= 207 && id <= 249)) ok.insert(id);  // pretend outlines/glow squares are solid
+        DecoPlan f = DecoGenerator::generate(L, Styles::preset("neon"), 5, &ok);
+        CHECK(!f.objects.empty() && f.skippedRules > 0);
+        for (auto& p : f.objects) CHECK(ok.count(p.id));
+        std::unordered_set<int> none;
+        DecoPlan e = DecoGenerator::generate(L, Styles::preset("neon"), 5, &none);
+        CHECK(e.objects.empty() && e.skippedRules == (int)Styles::preset("neon").rules.size());
+        CHECK(DecoGenerator::generate(L, Styles::preset("neon"), 5, nullptr).skippedRules == 0);
+        CHECK(allCatalogIds().size() > 60);
+    }
+    // scan report
+    {
+        std::vector<RawObject> v = sampleLevel();
+        RawObject d; d.id = 236; d.isDecoration = true; v.push_back(d);
+        std::string r = LayoutAnalyzer::describeScan(v);
+        CHECK(r.find("1 decoration") != std::string::npos && r.find("hazards") != std::string::npos);
+        CHECK(LayoutAnalyzer::describeScan({}).find("Scanned 0 objects") == 0);
     }
     // object cap
     {

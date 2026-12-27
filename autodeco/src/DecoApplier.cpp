@@ -11,6 +11,8 @@ using namespace geode::prelude;
 
 namespace autodeco {
 
+constexpr int SPIKE_PROBE = 8, BLOCK_PROBE = 1;
+
 namespace {
 std::string num(double v) {
     char b[40];
@@ -67,6 +69,35 @@ std::string DecoApplier::buildObjectString(const DecoPlan& plan) {
     for (auto& t : plan.triggers) writeTrigger(s, t);
     for (auto& p : plan.objects) writeObject(s, p);
     return s;
+}
+
+DecoIds const& DecoApplier::decorationIds() {
+    static DecoIds cache;
+    static bool done = false;
+    if (done) return cache;
+    auto typeOf = [](int id, GameObjectType& t, bool& deco) {
+        auto* o = GameObject::createWithKey(id);
+        if (!o) return false;
+        t = o->m_objectType;
+        deco = o->m_isDecoration;
+        return true;
+    };
+    GameObjectType spike{}, block{};
+    bool d1 = false, d2 = false;
+    bool sane = typeOf(SPIKE_PROBE, spike, d1) && typeOf(BLOCK_PROBE, block, d2) &&
+                spike == GameObjectType::Hazard && block == GameObjectType::Solid;
+    if (sane) {
+        for (int id : allCatalogIds()) {
+            GameObjectType t{};
+            bool deco = false;
+            if (!typeOf(id, t, deco)) continue;
+            ++cache.checked;
+            if (t == GameObjectType::Decoration || deco) cache.ids.insert(id);
+        }
+        cache.reliable = true;
+    }
+    done = sane;  // if the probe failed, try again next time
+    return cache;
 }
 
 ApplyResult DecoApplier::apply(const DecoPlan& plan) {

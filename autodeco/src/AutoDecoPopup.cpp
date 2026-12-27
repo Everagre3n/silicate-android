@@ -69,8 +69,9 @@ bool AutoDecoPopup::setup() {
     m_prompt->setPosition({cx, top - 140.f});
     m_mainLayer->addChild(m_prompt);
 
-    m_status = CCLabelBMFont::create("", "chatFont.fnt");
-    m_status->setScale(0.55f);
+    // Wrapped, centred, readable: results and reasons are shown here, so it must never shrink to nothing.
+    m_status = CCLabelBMFont::create("", "chatFont.fnt", 560.f, kCCTextAlignmentCenter);
+    m_status->setScale(0.6f);
     m_status->setPosition({cx, 104.f});
     m_mainLayer->addChild(m_status);
 
@@ -129,7 +130,7 @@ void AutoDecoPopup::showPalette(Palette const& p) {
 void AutoDecoPopup::onPrev(CCObject*) { select(m_index - 1); }
 void AutoDecoPopup::onNext(CCObject*) { select(m_index + 1); }
 
-void AutoDecoPopup::setStatus(std::string const& s) { m_status->setString(s.c_str()); m_status->limitLabelWidth(350.f, 0.55f, 0.25f); }
+void AutoDecoPopup::setStatus(std::string const& s) { m_status->setString(s.c_str()); }
 
 void AutoDecoPopup::onClear(CCObject*) {
     int n = DecoApplier::clear();
@@ -155,7 +156,7 @@ void AutoDecoPopup::onStudy(CCObject*) {
     std::string levelName = layer->m_level ? std::string(layer->m_level->m_levelName) : std::string();
     std::string name = base.learned ? base.name : StyleStore::uniqueName(levelName.empty() ? "learned" : levelName, {});
     auto res = StyleLearner::learn(raw, base.palette, name);
-    if (!res.ok()) return setStatus(res.summary);
+    if (!res.ok()) return setStatus(res.summary + "\n" + LayoutAnalyzer::describeScan(raw));
 
     Style result = res.style;
     bool merged = false;
@@ -218,14 +219,25 @@ void AutoDecoPopup::sendAiRequest() {
 void AutoDecoPopup::runStyle(Style const& style) {
     // Regenerating replaces the previous run instead of stacking on top of it.
     if (DecoApplier::clear() < 0) return setStatus("Refused to clear: too many objects matched. Nothing was deleted.");
-    auto layout = LayoutAnalyzer::analyze(LayoutScanner::scan());
+    auto raw = LayoutScanner::scan();
+    auto layout = LayoutAnalyzer::analyze(raw);
     if (layout.empty()) return setStatus("The level has no objects to decorate yet.");
+    if (layout.solid.empty() && layout.hazards.empty() && layout.portals.empty())
+        return setStatus("Nothing to decorate around: no solid blocks, hazards or portals found.\n" + LayoutAnalyzer::describeScan(raw));
     uint64_t seed = (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
-    auto plan = DecoGenerator::generate(layout, style, seed);
+    auto const& deco = DecoApplier::decorationIds();
+    auto plan = DecoGenerator::generate(layout, style, seed, deco.reliable ? &deco.ids : nullptr);
+    if (plan.objects.empty()) {
+        std::string why = plan.skippedRules ? "the game treats all the objects this style needs as solid/hazards (" +
+                                                 std::to_string(plan.skippedRules) + " rules skipped)"
+                                            : "its rules matched no spots in this layout";
+        return setStatus("'" + style.name + "' produced nothing: " + why + ". Try another style.\n" + LayoutAnalyzer::describeScan(raw));
+    }
     auto res = DecoApplier::apply(plan);
     if (!res.error.empty()) return setStatus(res.error);
     std::string msg = "'" + style.name + "': " + std::to_string(res.created) + " objects in group " + std::to_string(DECO_GROUP) + ".";
     if (res.truncated) msg += " (capped)";
+    if (plan.skippedRules) msg += " Skipped " + std::to_string(plan.skippedRules) + " rules that needed solid objects.";
     if (res.rejected) msg += " " + std::to_string(res.rejected) + " solid objects removed.";
     setStatus(msg);
 }

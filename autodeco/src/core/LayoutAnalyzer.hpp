@@ -13,6 +13,9 @@ public:
     static Category classify(const RawObject& o);
     static Layout analyze(const std::vector<RawObject>& objects);
 
+    // One-line plain-language report of what a scan found, for the UI ("Scanned 120 objects: 80 solid ...").
+    static std::string describeScan(const std::vector<RawObject>& objects);
+
     // Compact JSON description of the layout for the LLM (capped so the prompt stays small).
     static std::string summaryJson(const Layout& layout, size_t maxItems = 160);
 };

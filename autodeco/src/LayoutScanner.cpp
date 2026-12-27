@@ -33,9 +33,12 @@ std::vector<RawObject> LayoutScanner::scan() {
         auto p = obj->getPosition();
         r.x = p.x;
         r.y = p.y;
-        r.isSolid = obj->m_objectType == GameObjectType::Solid;
-        r.isHazard = obj->m_objectType == GameObjectType::Hazard;
-        r.isDecoration = obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration;
+        // "No touch" objects have no hitbox, so they are decoration whatever their type (a lot of creators build
+        // their detail out of regular blocks with No Touch on).
+        bool noTouch = obj->m_isNoTouch;
+        r.isSolid = obj->m_objectType == GameObjectType::Solid && !noTouch;
+        r.isHazard = obj->m_objectType == GameObjectType::Hazard && !noTouch;
+        r.isDecoration = obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || noTouch;
         r.scale = obj->m_scaleX;
         r.rotation = obj->getRotation();
         r.zLayer = (int)obj->m_zLayer;
