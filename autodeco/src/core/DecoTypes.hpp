@@ -35,6 +35,9 @@ struct RawObject {
     bool isSolid = false;     // collidable block (not slope/decoration)
     bool isHazard = false;    // the game flagged it as a hazard
     bool isDecoration = false;
+    double scale = 1;         // uniform scale (learning only)
+    double rotation = 0;      // degrees (learning only)
+    int zLayer = 0;           // level-format z layer value (learning only)
 };
 
 struct Cell { int x = 0, y = 0; };

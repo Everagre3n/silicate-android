@@ -19,13 +19,15 @@ struct AIProtocol {
     static const std::string& modelForAttempt(const std::vector<std::string>& chain, int attempt);
     // Seconds to wait before retry number `attempt` (0-based): 3, 8, 15.
     static int retryDelaySeconds(int attempt);
-    static std::string systemPrompt();
+    // `learnedNames`: styles the user has taught AutoDeco; the model may name one as "base".
+    static std::string systemPrompt(const std::vector<std::string>& learnedNames = {});
     // userPrompt + layout summary -> request JSON for POST .../models/{model}:generateContent
-    static std::string requestBody(const std::string& userPrompt, const std::string& layoutSummaryJson);
+    static std::string requestBody(const std::string& userPrompt, const std::string& layoutSummaryJson,
+                                   const std::vector<std::string>& learnedNames = {});
     static std::string endpointFor(const std::string& baseUrl, const std::string& model);
     static std::string describeError(int httpCode, const std::string& body);
     // Throws std::runtime_error with a readable message.
-    static Style parseResponse(const std::string& responseBody, const Style& base);
+    static Style parseResponse(const std::string& responseBody, const Style& base, const std::vector<Style>* library = nullptr);
 };
 
 }  // namespace autodeco

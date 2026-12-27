@@ -29,6 +29,10 @@ struct Rule {
     double rotation = 0.0;       // degrees
     int rowMin = 2, rowMax = 12; // background: rows above the ground
     int variant = -1;            // -1 = random variant
+    // Learned rules (objectId > 0): place exactly this object at an absolute scale, offset from its anchor.
+    int objectId = 0;
+    double dx = 0, dy = 0;       // offset from the anchor (cell centre / marker), in cells
+    int support = 0, eligible = 0;  // how many examples / how many eligible spots they came from (for merging)
 };
 
 struct Style {
@@ -37,6 +41,7 @@ struct Style {
     std::vector<Rule> rules;
     bool pulses = false;
     int bpm = 128;
+    bool learned = false;        // produced by StyleLearner (shown separately in the UI)
 };
 
 namespace Styles {
@@ -51,8 +56,13 @@ const std::vector<std::string>& whereValues();
 bool parseColor(const json::Value& v, RGB& out);   // "#RRGGBB", "RRGGBB" or [r,g,b]
 std::string toHex(const RGB& c);
 
+// Persistence for learned styles (full fidelity, including learned rule fields).
+json::Value styleToJson(const Style& s);
+Style styleFromStoredJson(const json::Value& j);  // throws std::runtime_error on unusable input
+
 // Builds a style from AI JSON on top of `base`. Throws std::runtime_error on unusable input.
 // Unknown kinds / enum values are dropped, numbers clamped, rule count capped.
-Style styleFromJson(const json::Value& j, const Style& base);
+// `library` (optional) lets "base" name a learned style as well as a preset.
+Style styleFromJson(const json::Value& j, const Style& base, const std::vector<Style>* library = nullptr);
 
 }  // namespace autodeco

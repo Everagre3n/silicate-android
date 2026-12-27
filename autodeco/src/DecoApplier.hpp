@@ -19,7 +19,8 @@ public:
     // Level-string text for a plan (exposed for tests and debugging).
     static std::string buildObjectString(const DecoPlan& plan);
     static ApplyResult apply(const DecoPlan& plan);
-    // Deletes every object in group 999. Returns how many were removed.
+    // Deletes AutoDeco's own objects (decoration/triggers in group 999). Returns how many were removed, or -1 if it
+    // refused because far more objects matched than AutoDeco could ever have made (nothing is deleted then).
     static int clear();
 };
 

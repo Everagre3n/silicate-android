@@ -1,6 +1,6 @@
 #pragma once
 #include <array>
-#include <optional>
+#include <vector>
 
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
@@ -21,21 +21,27 @@ protected:
     cocos2d::CCLabelBMFont* m_status = nullptr;
     std::array<cocos2d::CCLayerColor*, 11> m_swatches{};
     CCMenuItemSpriteExtra* m_generateBtn = nullptr;
-    int m_presetIndex = 0;
-    std::optional<Style> m_aiStyle;  // last style returned by the model (shown in the swatches until a preset is picked)
+    CCMenuItemSpriteExtra* m_forgetBtn = nullptr;
+    std::vector<Style> m_styles;  // presets first, then learned styles
+    int m_index = 0;
     AIDecoClient m_ai;
     // Retry state for the current prompt request
     struct Pending { std::string prompt, layoutJson; Style base; std::vector<std::string> chain; int attempt = 0; } m_pending;
     bool m_waiting = false;  // true while a retry is scheduled
 
     bool setup();
+    void reloadStyles(std::string const& select = "");
+    void select(int index);
+    void showPalette(Palette const& p);
+    void setStatus(std::string const& s);
+    Style const& current() const { return m_styles[m_index]; }
+
     void onPrev(cocos2d::CCObject*);
     void onNext(cocos2d::CCObject*);
     void onGenerate(cocos2d::CCObject*);
     void onClear(cocos2d::CCObject*);
-    void selectPreset(int index);
-    void showPalette(Palette const& p);
-    void setStatus(std::string const& s);
+    void onStudy(cocos2d::CCObject*);
+    void onForget(cocos2d::CCObject*);
     void runStyle(Style const& style);
     void sendAiRequest();
     void retryTick(float);

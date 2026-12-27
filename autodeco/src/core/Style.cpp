@@ -92,6 +92,36 @@ Style tech() {
 int clampI(double v, int lo, int hi) { return std::max(lo, std::min(hi, (int)std::lround(v))); }
 double clampD(double v, double lo, double hi) { return std::max(lo, std::min(hi, v)); }
 bool oneOf(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
+// Shared by AI replies (allowLearned = false: catalogue kinds only) and stored learned styles (true).
+bool parseRule(const json::Value& r, bool allowLearned, Rule& x) {
+    int objectId = allowLearned ? clampI(r.getNum("object_id", 0), 0, 100000) : 0;
+    x.objectId = objectId;
+    x.kind = r.getStr("kind", objectId ? "learned" : "");
+    if (!objectId && !isKnownKind(x.kind)) return false;
+    x.where = r.getStr("where", "edge");
+    if (!oneOf(whereValues(), x.where)) return false;
+    x.side = r.getStr("side", "all");
+    if (!oneOf({"all", "top", "bottom", "left", "right"}, x.side)) x.side = "all";
+    bool ok = false;
+    x.color = r.getStr("color", "accent"); slotChannel(x.color, &ok); if (!ok) x.color = "accent";
+    x.layer = r.getStr("layer", "mid"); layerZ(x.layer, &ok); if (!ok) x.layer = "mid";
+    x.every = clampI(r.getNum("every", 1), 1, 60);
+    x.scale = clampD(r.getNum("scale", 1.0), 0.05, 20.0);
+    if (!allowLearned) x.scale = clampD(x.scale, 0.1, 8.0);
+    x.chance = clampD(r.getNum("chance", 1.0), 0.0, 1.0);
+    x.jitter = clampD(r.getNum("jitter", 0.0), 0.0, 6.0);
+    x.rotation = clampD(r.getNum("rotation", 0.0), -360.0, 360.0);
+    x.rowMin = clampI(r.getNum("row_min", 2), -5, 200);
+    x.rowMax = clampI(r.getNum("row_max", 12), x.rowMin, 300);
+    x.variant = clampI(r.getNum("variant", -1), -1, 20);
+    if (allowLearned) {
+        x.dx = clampD(r.getNum("dx", 0), -8.0, 8.0);
+        x.dy = clampD(r.getNum("dy", 0), -8.0, 8.0);
+        x.support = clampI(r.getNum("support", 0), 0, 10000000);
+        x.eligible = clampI(r.getNum("eligible", 0), 0, 10000000);
+    }
+    return true;
+}
 }  // namespace
 
 namespace Styles {
@@ -156,10 +186,13 @@ std::string toHex(const RGB& c) {
     return b;
 }
 
-Style styleFromJson(const json::Value& j, const Style& base) {
+Style styleFromJson(const json::Value& j, const Style& base, const std::vector<Style>* library) {
     if (j.type != json::Value::Obj) throw std::runtime_error("style must be a JSON object");
     Style s = base;
-    if (auto b = j.get("base"); b && b->type == json::Value::Str && oneOf(Styles::presetNames(), b->s)) s = Styles::preset(b->s);
+    if (auto b = j.get("base"); b && b->type == json::Value::Str) {
+        if (oneOf(Styles::presetNames(), b->s)) s = Styles::preset(b->s);
+        else if (library) for (auto& l : *library) if (l.name == b->s) { s = l; break; }
+    }
     std::string nm = j.getStr("name");
     if (!nm.empty()) s.name = nm.substr(0, 32);
 
@@ -180,23 +213,7 @@ Style styleFromJson(const json::Value& j, const Style& base) {
         for (auto& r : rules->a) {
             if (r.type != json::Value::Obj) continue;
             Rule x;
-            x.kind = r.getStr("kind");
-            if (!isKnownKind(x.kind)) continue;
-            x.where = r.getStr("where", "edge");
-            if (!oneOf(whereValues(), x.where)) continue;
-            x.side = r.getStr("side", "all");
-            if (!oneOf({"all", "top", "bottom", "left", "right"}, x.side)) x.side = "all";
-            bool ok = false;
-            x.color = r.getStr("color", "accent"); slotChannel(x.color, &ok); if (!ok) x.color = "accent";
-            x.layer = r.getStr("layer", "mid"); layerZ(x.layer, &ok); if (!ok) x.layer = "mid";
-            x.every = clampI(r.getNum("every", 1), 1, 60);
-            x.scale = clampD(r.getNum("scale", 1.0), 0.1, 8.0);
-            x.chance = clampD(r.getNum("chance", 1.0), 0.0, 1.0);
-            x.jitter = clampD(r.getNum("jitter", 0.0), 0.0, 6.0);
-            x.rotation = clampD(r.getNum("rotation", 0.0), -360.0, 360.0);
-            x.rowMin = clampI(r.getNum("row_min", 2), -5, 60);
-            x.rowMax = clampI(r.getNum("row_max", 12), x.rowMin, 80);
-            x.variant = clampI(r.getNum("variant", -1), -1, 20);
+            if (!parseRule(r, false, x)) continue;
             parsed.push_back(x);
             if (parsed.size() >= 24) break;
         }
@@ -205,6 +222,64 @@ Style styleFromJson(const json::Value& j, const Style& base) {
         if (!parsed.empty()) {
             if (keep) s.rules.insert(s.rules.end(), parsed.begin(), parsed.end());
             else s.rules = parsed;
+        }
+    }
+    return s;
+}
+
+
+json::Value styleToJson(const Style& st) {
+    using json::Value;
+    Value root = Value::object();
+    root.set("format", Value::num(1)).set("name", Value::str(st.name)).set("learned", Value::boolean(st.learned));
+    root.set("pulses", Value::boolean(st.pulses)).set("bpm", Value::num(st.bpm));
+    const Palette& p = st.palette;
+    Value pal = Value::object();
+    struct F { const char* k; const RGB* c; };
+    F f[] = {{"bg", &p.bg}, {"ground", &p.ground}, {"ground2", &p.ground2}, {"line", &p.line}, {"obj", &p.obj},
+             {"edge", &p.edge}, {"fill", &p.fill}, {"accent", &p.accent}, {"glow", &p.glow},
+             {"pillar", &p.pillar}, {"bgdeco", &p.bgdeco}};
+    for (auto& e : f) pal.set(e.k, Value::str(toHex(*e.c)));
+    root.set("palette", pal);
+    Value rules = Value::array();
+    for (auto& r : st.rules) {
+        Value o = Value::object();
+        o.set("kind", Value::str(r.kind)).set("where", Value::str(r.where)).set("side", Value::str(r.side));
+        o.set("color", Value::str(r.color)).set("layer", Value::str(r.layer)).set("every", Value::num(r.every));
+        o.set("scale", Value::num(r.scale)).set("chance", Value::num(r.chance)).set("jitter", Value::num(r.jitter));
+        o.set("rotation", Value::num(r.rotation)).set("row_min", Value::num(r.rowMin)).set("row_max", Value::num(r.rowMax));
+        o.set("variant", Value::num(r.variant));
+        if (r.objectId) {
+            o.set("object_id", Value::num(r.objectId)).set("dx", Value::num(r.dx)).set("dy", Value::num(r.dy));
+            o.set("support", Value::num(r.support)).set("eligible", Value::num(r.eligible));
+        }
+        rules.push(o);
+    }
+    root.set("rules", rules);
+    return root;
+}
+
+Style styleFromStoredJson(const json::Value& j) {
+    if (j.type != json::Value::Obj) throw std::runtime_error("stored style must be a JSON object");
+    Style s = Styles::preset("neon");  // palette defaults for any missing slot
+    s.rules.clear();
+    s.name = j.getStr("name", "learned").substr(0, 32);
+    if (auto l = j.get("learned"); l && l->type == json::Value::Bool) s.learned = l->b;
+    if (auto pu = j.get("pulses"); pu && pu->type == json::Value::Bool) s.pulses = pu->b;
+    s.bpm = clampI(j.getNum("bpm", 128), 60, 220);
+    if (auto p = j.get("palette"); p && p->type == json::Value::Obj) {
+        struct F { const char* key; RGB* dst; };
+        F fields[] = {{"bg", &s.palette.bg}, {"ground", &s.palette.ground}, {"ground2", &s.palette.ground2},
+                      {"line", &s.palette.line}, {"obj", &s.palette.obj}, {"edge", &s.palette.edge},
+                      {"fill", &s.palette.fill}, {"accent", &s.palette.accent}, {"glow", &s.palette.glow},
+                      {"pillar", &s.palette.pillar}, {"bgdeco", &s.palette.bgdeco}};
+        for (auto& f : fields) if (auto c = p->get(f.key)) { RGB t; if (parseColor(*c, t)) *f.dst = t; }
+    }
+    if (auto rules = j.get("rules"); rules && rules->type == json::Value::Arr) {
+        for (auto& r : rules->a) {
+            Rule x;
+            if (r.type == json::Value::Obj && parseRule(r, true, x)) s.rules.push_back(x);
+            if (s.rules.size() >= 64) break;
         }
     }
     return s;

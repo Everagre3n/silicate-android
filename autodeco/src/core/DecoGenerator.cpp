@@ -44,6 +44,12 @@ void emit(Ctx& c, const Rule& r, const DecoVariant& v, double x, double y, doubl
     p.x = x; p.y = y;
     p.scale = fit(v, r);
     p.rotation = rotation;
+    if (r.objectId > 0) {  // learned rule: exact object, absolute scale/rotation, learned offset from the anchor
+        p.x = x + r.dx * CELL;
+        p.y = y + r.dy * CELL;
+        p.scale = r.scale;
+        p.rotation = r.rotation;
+    }
     p.channel = slotChannel(r.color, &ok);
     p.zLayer = layerZ(r.layer, &ok);
     p.zOrder = c.ruleIndex;
@@ -63,6 +69,13 @@ void ruleEdge(Ctx& c, const Rule& r, const std::vector<DecoVariant>& vars) {
         double s = fit(v, r);
         double w = v.w * s, h = v.h * s;
         double px = cx(x), py = cx(y);
+        if (r.objectId > 0) {  // learned: the side only decides eligibility; the offset was learned
+            bool eligible = r.side == "all" || (r.side == "top" && top) || (r.side == "bottom" && bottom) ||
+                            (r.side == "left" && left) || (r.side == "right" && right);
+            if (eligible) emit(c, r, v, px, py, 0);
+            if (c.full()) return;
+            continue;
+        }
         if (r.side == "all") {
             if ((x + y) % r.every) continue;
             emit(c, r, v, px, py, r.rotation);
@@ -173,7 +186,14 @@ DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed)
 
     for (size_t i = 0; i < S.rules.size() && !c.full(); ++i) {
         const Rule& r = S.rules[i];
-        const auto* vars = decoVariants(r.kind);
+        std::vector<DecoVariant> learnedVariant;
+        const std::vector<DecoVariant>* vars = nullptr;
+        if (r.objectId > 0) {
+            learnedVariant.push_back({r.objectId, (float)CELL, (float)CELL});
+            vars = &learnedVariant;
+        } else {
+            vars = decoVariants(r.kind);
+        }
         if (!vars || vars->empty()) continue;
         c.ruleIndex = (int)i;
         c.rng = Rng(seed * 1315423911ull + i * 2654435761ull + 17);

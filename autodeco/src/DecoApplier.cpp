@@ -103,6 +103,8 @@ int DecoApplier::clear() {
             if (LayoutScanner::isGenerated(obj)) doomed.push_back(obj);
         }
     }
+    // Sanity limit: AutoDeco caps itself at MAX_DECO_OBJECTS plus a few hundred triggers.
+    if ((int)doomed.size() > MAX_DECO_OBJECTS + 1000) return -1;
     deleteThroughEditor(doomed);
     return (int)doomed.size();
 }

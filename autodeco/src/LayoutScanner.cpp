@@ -8,11 +8,16 @@ namespace autodeco {
 
 bool LayoutScanner::isGenerated(GameObject* obj) {
     if (!obj || !obj->m_groups) return false;
-    int n = std::min<int>(obj->m_groupCount, (int)obj->m_groups->size());
+    int n = obj->m_groupCount;
+    if (n <= 0 || n > (int)obj->m_groups->size()) return false;  // implausible data: never treat as ours
+    bool inGroup = false;
     for (int i = 0; i < n; ++i) {
-        if ((*obj->m_groups)[i] == DECO_GROUP) return true;
+        if ((*obj->m_groups)[i] == DECO_GROUP) { inGroup = true; break; }
     }
-    return false;
+    if (!inGroup) return false;
+    // Blast-radius limit: only decoration-type objects and triggers can ever count as AutoDeco's. A solid block or
+    // hazard is never "generated", whatever groups it is in, so Clear Deco cannot delete gameplay.
+    return obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || obj->m_isTrigger;
 }
 
 std::vector<RawObject> LayoutScanner::scan() {
@@ -31,6 +36,9 @@ std::vector<RawObject> LayoutScanner::scan() {
         r.isSolid = obj->m_objectType == GameObjectType::Solid;
         r.isHazard = obj->m_objectType == GameObjectType::Hazard;
         r.isDecoration = obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration;
+        r.scale = obj->m_scaleX;
+        r.rotation = obj->getRotation();
+        r.zLayer = (int)obj->m_zLayer;
         out.push_back(r);
     }
     return out;

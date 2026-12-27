@@ -16,7 +16,14 @@ std::string joinQuoted(const std::vector<std::string>& v) {
 }
 }  // namespace
 
-std::string AIProtocol::systemPrompt() {
+static std::string learnedSection(const std::vector<std::string>& names) {
+    if (names.empty()) return "";
+    return "\n\nThe user has taught AutoDeco these styles by studying their own decorated levels: " + joinQuoted(names) +
+           ". You may set \"base\" to one of them to build on how they decorate (their object choices and densities are kept; "
+           "your palette and extra rules are applied on top).";
+}
+
+std::string AIProtocol::systemPrompt(const std::vector<std::string>& learnedNames) {
     return
         "You are a Geometry Dash level decorator. You are given a JSON summary of a level layout (platforms as grid "
         "rectangles, hazards, portals, orbs, pads; row 0 is the ground) and a style request. You do NOT write level "
@@ -38,17 +45,28 @@ std::string AIProtocol::systemPrompt() {
         "- color: one of \"bg\",\"ground\",\"ground2\",\"line\",\"obj\",\"edge\",\"fill\",\"accent\",\"glow\",\"pillar\",\"bgdeco\" (palette slot).\n"
         "- layer: back, mid, front, top.\n"
         "- every: spacing in cells (1-60). scale: size of the object's longest side in cells (0.1-8). chance 0-1. jitter 0-6 cells.\n\n"
+        "Deco handbook (what the object kinds are and how Geometry Dash creators use them):\n"
+        "- outline: a hollow block frame; the classic way to give every block a crisp border. glow_square: soft bright square; "
+        "put it slightly larger behind a block or hazard for a halo/glow. cap: thin strip for the top surface of platforms. "
+        "chip/dot/spark: tiny rivets, stars, sparkles. square/piece/bar/slim: flat tiles and bars for fills, trim and rails.\n"
+        "- link/rod/brick: structural parts for support columns and machinery. gear: cogs and wheels, the tech staple, best large "
+        "and dim in the background or small as accents. arrow/thorn/wave/spikes_deco: ornament; use sparingly.\n"
+        "- cloud/round_cloud: soft scenery for calm, light themes. circle: big soft discs for orbs, moons, portal halos.\n"
+        "- Layering: back = large dark scenery, mid = pattern and structure, front = borders and highlights. Gameplay objects must "
+        "always stay the most readable thing on screen. Fast or dense sections want calmer backgrounds.\n"
+        "- Contrast: edges and hazards bright against the fill; background close to the bg colour. Glow only on a few key things.\n\n"
         "Design guidance: readable gameplay first. Keep high-contrast outlines/edges on solid blocks, keep the busy detail behind "
         "(layers back/mid), and keep background objects dark or low contrast relative to the gameplay layer. Use at most 12 rules. "
-        "Choose a cohesive palette that matches the request. Return JSON only.";
+        "Choose a cohesive palette that matches the request. Return JSON only." + learnedSection(learnedNames);
 }
 
-std::string AIProtocol::requestBody(const std::string& userPrompt, const std::string& layoutSummaryJson) {
+std::string AIProtocol::requestBody(const std::string& userPrompt, const std::string& layoutSummaryJson,
+                                    const std::vector<std::string>& learnedNames) {
     using json::Value;
     std::string user = "Style request: " + (userPrompt.empty() ? std::string("surprise me with a cohesive look") : userPrompt) +
                        "\n\nLayout summary:\n" + layoutSummaryJson;
     Value sys = Value::object();
-    sys.set("parts", Value::array().push(Value::object().set("text", Value::str(systemPrompt()))));
+    sys.set("parts", Value::array().push(Value::object().set("text", Value::str(systemPrompt(learnedNames)))));
     Value content = Value::object();
     content.set("role", Value::str("user"));
     content.set("parts", Value::array().push(Value::object().set("text", Value::str(user))));
@@ -107,7 +125,7 @@ std::string AIProtocol::describeError(int code, const std::string& body) {
     return "HTTP " + std::to_string(code) + ": " + msg + hint;
 }
 
-Style AIProtocol::parseResponse(const std::string& body, const Style& base) {
+Style AIProtocol::parseResponse(const std::string& body, const Style& base, const std::vector<Style>* library) {
     auto j = json::parse(body);
     const json::Value* cands = j.get("candidates");
     if (!cands || cands->type != json::Value::Arr || cands->a.empty()) {
@@ -124,7 +142,7 @@ Style AIProtocol::parseResponse(const std::string& body, const Style& base) {
         }
     }
     if (text.empty()) throw std::runtime_error("the model returned an empty reply");
-    return styleFromJson(json::parseLoose(text), base);
+    return styleFromJson(json::parseLoose(text), base, library);
 }
 
 }  // namespace autodeco

@@ -1,4 +1,5 @@
 // Native tests for the dependency-free AutoDeco core (analyzer, generator, styles, AI protocol).
+#include <cmath>
 #include <cstdio>
 #include <set>
 
@@ -6,6 +7,7 @@
 #include "../src/core/DecoCatalog.hpp"
 #include "../src/core/DecoGenerator.hpp"
 #include "../src/core/LayoutAnalyzer.hpp"
+#include "../src/core/StyleLearner.hpp"
 
 using namespace autodeco;
 
@@ -161,6 +163,97 @@ int main() {
     CHECK(AIProtocol::describeError(429, R"({"error":{"message":"quota"}})").find("rate limit") != std::string::npos);
     CHECK(AIProtocol::endpointFor("https://x.test/v1beta/", "gemini/../flash").find('/', 24) == std::string::npos ||
           AIProtocol::endpointFor("https://x.test/v1beta/", "a b").find("models/ab:") != std::string::npos);
+
+    // ---- learning: study a decorated level, then reuse what was learned
+    {
+        std::vector<RawObject> studied;  // a bigger gameplay level, so every kind of relationship has examples
+        for (int x = 0; x < 90; ++x) for (int y = 0; y < 4; ++y) block(studied, x, y);
+        for (int x = 20; x <= 30; ++x) for (int y = 8; y <= 9; ++y) block(studied, x, y);
+        for (int x = 50; x <= 60; ++x) for (int y = 7; y <= 8; ++y) block(studied, x, y);
+        for (int x = 10; x < 80; x += 7) put(studied, 8, x, 4);
+        put(studied, 13, 2, 6); put(studied, 36, 40, 6); put(studied, 35, 45, 4);
+        Layout LS = LayoutAnalyzer::analyze(studied);
+        Style src = Styles::preset("tech");  // like a human: background pieces reuse the same few objects
+        for (auto& r : src.rules) if (r.where == "background") r.variant = 0;
+        DecoPlan made = DecoGenerator::generate(LS, src, 7);
+        for (auto& p : made.objects) {
+            RawObject d; d.id = p.id; d.x = p.x; d.y = p.y; d.scale = p.scale; d.rotation = p.rotation;
+            d.zLayer = p.zLayer; d.isDecoration = true;
+            studied.push_back(d);
+        }
+        LearnResult lr = StyleLearner::learn(studied, Styles::preset("tech").palette, "my tech");
+        CHECK(lr.ok() && lr.style.learned && lr.style.name == "my tech");
+        CHECK(lr.decorations == (int)made.objects.size());
+        CHECK(lr.rules > 0 && lr.rules <= 14);
+        std::set<int> usedIds;
+        for (auto& p : made.objects) usedIds.insert(p.id);
+        std::set<std::string> wheres;
+        for (auto& r : lr.style.rules) {
+            CHECK(r.objectId > 0 && usedIds.count(r.objectId));  // only objects that were actually seen
+            CHECK(r.chance > 0 && r.chance <= 1.0 && r.scale > 0);
+            wheres.insert(r.where);
+        }
+        CHECK(wheres.count("edge") && wheres.count("interior") && wheres.count("pillar") && wheres.count("background"));
+        CHECK(lr.summary.find("learned") != std::string::npos);
+
+        // reuse on a different, larger layout: only learned objects appear, and there is plenty of them
+        std::vector<RawObject> other;
+        for (int x = 0; x < 30; ++x) for (int y = 0; y < 4; ++y) block(other, x, y);
+        for (int x = 40; x < 52; ++x) for (int y = 5; y < 7; ++y) block(other, x, y);
+        put(other, 8, 33, 0); put(other, 8, 34, 0);
+        Layout L2 = LayoutAnalyzer::analyze(other);
+        DecoPlan reused = DecoGenerator::generate(L2, lr.style, 3);
+        CHECK(reused.objects.size() > 20);
+        for (auto& p : reused.objects) CHECK(usedIds.count(p.id));
+        CHECK(DecoGenerator::generate(L2, lr.style, 3).objects.size() == reused.objects.size());  // deterministic
+
+        // persistence round trip
+        Style back = styleFromStoredJson(json::parse(json::dump(styleToJson(lr.style))));
+        CHECK(back.learned && back.name == lr.style.name && back.rules.size() == lr.style.rules.size());
+        for (size_t i = 0; i < back.rules.size(); ++i) {
+            CHECK(back.rules[i].objectId == lr.style.rules[i].objectId && back.rules[i].where == lr.style.rules[i].where);
+            CHECK(std::fabs(back.rules[i].scale - lr.style.rules[i].scale) < 1e-6 && std::fabs(back.rules[i].dx - lr.style.rules[i].dx) < 1e-6);
+        }
+        CHECK(back.palette.accent == lr.style.palette.accent);
+
+        // merging pools examples
+        Style twice = StyleLearner::merge(lr.style, lr.style);
+        CHECK(twice.rules.size() == lr.style.rules.size());
+        for (size_t i = 0; i < twice.rules.size(); ++i) {
+            CHECK(twice.rules[i].support == 2 * lr.style.rules[i].support);
+            CHECK(twice.rules[i].chance <= 1.0 && std::fabs(twice.rules[i].chance - lr.style.rules[i].chance) < 1e-9);
+        }
+
+        // not enough to learn from / nothing to relate it to
+        std::vector<RawObject> few = sampleLevel();
+        for (int i = 0; i < 5; ++i) { RawObject d; d.id = 236; d.x = 100 + i; d.y = 200; d.isDecoration = true; few.push_back(d); }
+        CHECK(!StyleLearner::learn(few, Styles::preset("neon").palette, "x").ok());
+        std::vector<RawObject> floatingOnly;
+        for (int i = 0; i < 30; ++i) { RawObject d; d.id = 236; d.x = i * 40; d.y = 200; d.isDecoration = true; floatingOnly.push_back(d); }
+        CHECK(!StyleLearner::learn(floatingOnly, Styles::preset("neon").palette, "x").ok());
+
+        // stored styles from disk can't smuggle in bad numbers or unknown wheres
+        auto evil = json::parse(R"({"name":"evil","rules":[{"object_id":99999999,"where":"edge","scale":9999,"chance":50,"dx":999},{"object_id":5,"where":"nowhere"},"junk"]})");
+        Style ev = styleFromStoredJson(evil);
+        CHECK(ev.rules.size() == 1 && ev.rules[0].objectId == 100000 && ev.rules[0].scale == 20.0 && ev.rules[0].chance == 1.0 && ev.rules[0].dx == 8.0);
+    }
+
+    // AI handbook + learned styles as bases
+    {
+        std::string sp = AIProtocol::systemPrompt({"my tech", "forest run"});
+        CHECK(sp.find("Deco handbook") != std::string::npos && sp.find("gear") != std::string::npos);
+        CHECK(sp.find("\"my tech\"") != std::string::npos && AIProtocol::systemPrompt().find("taught AutoDeco") == std::string::npos);
+        Style lib; lib.name = "my tech"; lib.learned = true; lib.palette = Styles::preset("tech").palette;
+        Rule lr; lr.kind = "learned"; lr.objectId = 85; lr.where = "edge"; lib.rules.push_back(lr);
+        std::vector<Style> library{lib};
+        std::string reply2 = R"({"candidates":[{"content":{"parts":[{"text":"{\"base\":\"my tech\",\"palette\":{\"bg\":\"#101010\"},\"rules\":[{\"kind\":\"cloud\",\"where\":\"background\"}]}"}]}}]})";
+        Style fromLib = AIProtocol::parseResponse(reply2, Styles::preset("neon"), &library);
+        CHECK(fromLib.rules.size() == 2 && fromLib.rules[0].objectId == 85 && fromLib.rules[1].kind == "cloud");
+        CHECK(fromLib.palette.bg == RGB({{16, 16, 16}}) && fromLib.palette.accent == lib.palette.accent);
+        Style noLib = AIProtocol::parseResponse(reply2, Styles::preset("neon"), nullptr);  // unknown base -> falls back
+        CHECK(noLib.rules.size() == Styles::preset("neon").rules.size() + 1);
+        CHECK(json::parse(AIProtocol::requestBody("x", "{}", {"my tech"})).get("systemInstruction") != nullptr);
+    }
 
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures != 0;

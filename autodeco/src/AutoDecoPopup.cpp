@@ -5,9 +5,11 @@
 
 #include "DecoApplier.hpp"
 #include "LayoutScanner.hpp"
+#include "StyleStore.hpp"
 #include "core/AIProtocol.hpp"
 #include "core/DecoGenerator.hpp"
 #include "core/LayoutAnalyzer.hpp"
+#include "core/StyleLearner.hpp"
 
 using namespace geode::prelude;
 
@@ -15,7 +17,7 @@ namespace autodeco {
 
 AutoDecoPopup* AutoDecoPopup::create() {
     auto* ret = new AutoDecoPopup();
-    if (ret->Popup::init(370.f, 250.f) && ret->setup()) {
+    if (ret->Popup::init(380.f, 300.f) && ret->setup()) {
         ret->autorelease();
         return ret;
     }
@@ -27,21 +29,21 @@ bool AutoDecoPopup::setup() {
     setTitle("AutoDeco");
     auto size = m_mainLayer->getContentSize();
     float cx = size.width / 2;
+    float top = size.height;
 
-    // Preset selector: < Neon >
+    // Style selector: < Neon >  (presets, then styles AutoDeco has learned)
     auto leftSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
     auto rightSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
     rightSpr->setFlipX(true);
     auto left = CCMenuItemSpriteExtra::create(leftSpr, this, menu_selector(AutoDecoPopup::onPrev));
     auto right = CCMenuItemSpriteExtra::create(rightSpr, this, menu_selector(AutoDecoPopup::onNext));
-    left->setPosition({cx - 80.f, size.height - 52.f});
-    right->setPosition({cx + 80.f, size.height - 52.f});
+    left->setPosition({cx - 100.f, top - 52.f});
+    right->setPosition({cx + 100.f, top - 52.f});
     m_buttonMenu->addChild(left);
     m_buttonMenu->addChild(right);
 
     m_styleLabel = CCLabelBMFont::create("", "goldFont.fnt");
-    m_styleLabel->setScale(0.7f);
-    m_styleLabel->setPosition({cx, size.height - 52.f});
+    m_styleLabel->setPosition({cx, top - 52.f});
     m_mainLayer->addChild(m_styleLabel);
 
     // Colour preview swatches
@@ -51,47 +53,70 @@ bool AutoDecoPopup::setup() {
         auto* c = CCLayerColor::create({0, 0, 0, 255}, sw, sw);
         c->ignoreAnchorPointForPosition(false);
         c->setAnchorPoint({0.5f, 0.5f});
-        c->setPosition({startX + i * (sw + gap), size.height - 88.f});
+        c->setPosition({startX + i * (sw + gap), top - 88.f});
         m_mainLayer->addChild(c);
         m_swatches[i] = c;
     }
     auto sub = CCLabelBMFont::create("bg  ground  g2  line  obj  edge  fill  accent  glow  pillar  bg-deco", "chatFont.fnt");
     sub->setScale(0.42f);
     sub->setOpacity(150);
-    sub->setPosition({cx, size.height - 106.f});
+    sub->setPosition({cx, top - 106.f});
     m_mainLayer->addChild(sub);
 
     // Prompt
-    m_prompt = TextInput::create(320.f, "Describe a look (optional) - leave empty to use the preset");
+    m_prompt = TextInput::create(330.f, "Describe a look (optional) - empty = use the selected style");
     m_prompt->setMaxCharCount(200);
-    m_prompt->setPosition({cx, size.height - 140.f});
+    m_prompt->setPosition({cx, top - 140.f});
     m_mainLayer->addChild(m_prompt);
 
     m_status = CCLabelBMFont::create("", "chatFont.fnt");
-    m_status->setScale(0.6f);
-    m_status->setPosition({cx, 62.f});
+    m_status->setScale(0.55f);
+    m_status->setPosition({cx, 104.f});
     m_mainLayer->addChild(m_status);
 
+    // Row 1: teach it
+    auto study = CCMenuItemSpriteExtra::create(ButtonSprite::create("Study Level"), this, menu_selector(AutoDecoPopup::onStudy));
+    study->setPosition({cx - 70.f, 66.f});
+    m_buttonMenu->addChild(study);
+    m_forgetBtn = CCMenuItemSpriteExtra::create(ButtonSprite::create("Forget"), this, menu_selector(AutoDecoPopup::onForget));
+    m_forgetBtn->setPosition({cx + 95.f, 66.f});
+    m_buttonMenu->addChild(m_forgetBtn);
+
+    // Row 2: use it
     m_generateBtn = CCMenuItemSpriteExtra::create(ButtonSprite::create("Generate Deco"), this, menu_selector(AutoDecoPopup::onGenerate));
-    m_generateBtn->setPosition({cx - 70.f, 28.f});
+    m_generateBtn->setPosition({cx - 75.f, 28.f});
     m_buttonMenu->addChild(m_generateBtn);
     auto clear = CCMenuItemSpriteExtra::create(ButtonSprite::create("Clear Deco"), this, menu_selector(AutoDecoPopup::onClear));
-    clear->setPosition({cx + 85.f, 28.f});
+    clear->setPosition({cx + 90.f, 28.f});
     m_buttonMenu->addChild(clear);
 
-    selectPreset(0);
+    reloadStyles();
     return true;
 }
 
-void AutoDecoPopup::selectPreset(int index) {
-    auto const& names = Styles::presetNames();
-    int n = (int)names.size();
-    m_presetIndex = ((index % n) + n) % n;
-    m_aiStyle.reset();
-    std::string name = names[m_presetIndex];
-    name[0] = (char)std::toupper((unsigned char)name[0]);
-    m_styleLabel->setString(name.c_str());
-    showPalette(Styles::preset(names[m_presetIndex]).palette);
+void AutoDecoPopup::reloadStyles(std::string const& select) {
+    m_styles.clear();
+    for (auto& n : Styles::presetNames()) m_styles.push_back(Styles::preset(n));
+    for (auto& s : StyleStore::loadAll()) m_styles.push_back(s);
+    int idx = 0;
+    if (!select.empty()) {
+        for (size_t i = 0; i < m_styles.size(); ++i) if (m_styles[i].name == select) idx = (int)i;
+    }
+    this->select(idx);
+}
+
+void AutoDecoPopup::select(int index) {
+    int n = (int)m_styles.size();
+    m_index = ((index % n) + n) % n;
+    Style const& s = current();
+    std::string label = s.name;
+    if (!s.learned) label[0] = (char)std::toupper((unsigned char)label[0]);
+    else label += " (learned)";
+    m_styleLabel->setString(label.c_str());
+    m_styleLabel->limitLabelWidth(170.f, 0.7f, 0.3f);
+    m_forgetBtn->setVisible(s.learned);
+    m_forgetBtn->setEnabled(s.learned);
+    showPalette(s.palette);
 }
 
 void AutoDecoPopup::showPalette(Palette const& p) {
@@ -101,14 +126,46 @@ void AutoDecoPopup::showPalette(Palette const& p) {
     }
 }
 
-void AutoDecoPopup::onPrev(CCObject*) { selectPreset(m_presetIndex - 1); }
-void AutoDecoPopup::onNext(CCObject*) { selectPreset(m_presetIndex + 1); }
+void AutoDecoPopup::onPrev(CCObject*) { select(m_index - 1); }
+void AutoDecoPopup::onNext(CCObject*) { select(m_index + 1); }
 
-void AutoDecoPopup::setStatus(std::string const& s) { m_status->setString(s.c_str()); }
+void AutoDecoPopup::setStatus(std::string const& s) { m_status->setString(s.c_str()); m_status->limitLabelWidth(350.f, 0.55f, 0.25f); }
 
 void AutoDecoPopup::onClear(CCObject*) {
     int n = DecoApplier::clear();
-    setStatus(n ? "Removed " + std::to_string(n) + " generated objects." : "No generated objects to remove.");
+    if (n < 0) return setStatus("Refused: far more objects matched than AutoDeco could have made. Nothing was deleted.");
+    setStatus(n ? "Removed " + std::to_string(n) + " generated objects. (Undo brings them back.)" : "No generated objects to remove.");
+}
+
+void AutoDecoPopup::onForget(CCObject*) {
+    if (!current().learned) return;
+    std::string name = current().name;
+    bool ok = StyleStore::remove(name);
+    reloadStyles();
+    setStatus(ok ? "Forgot '" + name + "'." : "Could not delete '" + name + "'.");
+}
+
+// Study the open level: learn how its existing decoration relates to its gameplay.
+void AutoDecoPopup::onStudy(CCObject*) {
+    auto* layer = LevelEditorLayer::get();
+    if (!layer) return setStatus("Open a level in the editor first.");
+    auto raw = LayoutScanner::scan();  // excludes anything AutoDeco generated itself
+    Style const& base = current();
+
+    std::string levelName = layer->m_level ? std::string(layer->m_level->m_levelName) : std::string();
+    std::string name = base.learned ? base.name : StyleStore::uniqueName(levelName.empty() ? "learned" : levelName, {});
+    auto res = StyleLearner::learn(raw, base.palette, name);
+    if (!res.ok()) return setStatus(res.summary);
+
+    Style result = res.style;
+    bool merged = false;
+    if (base.learned) {  // studying while a learned style is selected teaches that style more
+        result = StyleLearner::merge(base, res.style);
+        merged = true;
+    }
+    if (!StyleStore::save(result)) return setStatus("Learned it, but could not save the style to disk.");
+    reloadStyles(result.name);
+    setStatus(res.summary + (merged ? " Added to '" : " Saved as '") + result.name + "'.");
 }
 
 void AutoDecoPopup::onGenerate(CCObject*) {
@@ -116,7 +173,7 @@ void AutoDecoPopup::onGenerate(CCObject*) {
     if (!LevelEditorLayer::get()) return setStatus("Open a level in the editor first.");
 
     std::string prompt = m_prompt->getString();
-    Style base = Styles::preset(Styles::presetNames()[m_presetIndex]);
+    Style base = current();
     if (prompt.empty()) return runStyle(base);
 
     auto layout = LayoutAnalyzer::analyze(LayoutScanner::scan());
@@ -138,7 +195,7 @@ void AutoDecoPopup::sendAiRequest() {
     setStatus(m_pending.attempt ? "Asking " + model + " (try " + std::to_string(m_pending.attempt + 1) + "/" +
                                       std::to_string(AIProtocol::maxAttempts(m_pending.chain)) + ")..."
                                 : "Asking " + model + " for a style...");
-    m_ai.request(m_pending.prompt, m_pending.layoutJson, m_pending.base, model,
+    m_ai.request(m_pending.prompt, m_pending.layoutJson, m_pending.base, m_styles, model,
                  [this](bool ok, Style style, std::string error, int httpCode) {
         if (!ok && AIProtocol::isRetryable(httpCode) && m_pending.attempt + 1 < AIProtocol::maxAttempts(m_pending.chain)) {
             int wait = AIProtocol::retryDelaySeconds(m_pending.attempt);
@@ -153,7 +210,6 @@ void AutoDecoPopup::sendAiRequest() {
         }
         m_generateBtn->setEnabled(true);
         if (!ok) return setStatus(error);
-        m_aiStyle = style;
         showPalette(style.palette);
         runStyle(style);
     });
@@ -161,7 +217,7 @@ void AutoDecoPopup::sendAiRequest() {
 
 void AutoDecoPopup::runStyle(Style const& style) {
     // Regenerating replaces the previous run instead of stacking on top of it.
-    DecoApplier::clear();
+    if (DecoApplier::clear() < 0) return setStatus("Refused to clear: too many objects matched. Nothing was deleted.");
     auto layout = LayoutAnalyzer::analyze(LayoutScanner::scan());
     if (layout.empty()) return setStatus("The level has no objects to decorate yet.");
     uint64_t seed = (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
