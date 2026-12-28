@@ -13,6 +13,7 @@ using RGB = std::array<int, 3>;
 
 constexpr double CELL = 30.0;          // one block in editor units
 constexpr int DECO_GROUP = 999;        // every generated object is tagged with this group
+constexpr double MIN_BLOCK_CONTRAST = 3.0;  // gameplay blocks vs background
 constexpr int MAX_DECO_OBJECTS = 6000; // hard cap so a huge level can't freeze the editor
 
 // Colour channels. 1000-1009 are the game's special channels, 991-996 are AutoDeco's own custom channels.
@@ -112,7 +113,6 @@ struct DecoPlan {
     std::vector<TriggerPlacement> triggers;
     std::vector<ChannelColor> colors;  // channel defaults (also emitted as start triggers)
     bool truncated = false;
-    int skippedRules = 0;  // rules dropped because the game treats all their objects as solid/hazards
 };
 
 }  // namespace autodeco

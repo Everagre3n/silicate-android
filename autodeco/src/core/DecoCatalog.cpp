@@ -54,14 +54,6 @@ const std::vector<std::string>& allKinds() {
     return k;
 }
 
-std::vector<int> allCatalogIds() {
-    std::vector<int> ids;
-    for (auto& kv : table()) for (auto& v : kv.second) ids.push_back(v.id);
-    std::sort(ids.begin(), ids.end());
-    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
-    return ids;
-}
-
 bool isHazardId(int id) {
     static const std::vector<int> ids{8, 9, 39, 103, 144, 145, 177, 178, 179, 205, 216, 217, 218, 392, 458, 459,
                                       3034, 3035, 3036, 3037,           // spikes

@@ -160,6 +160,26 @@ const std::vector<std::string>& whereValues() {
     return w;
 }
 
+namespace {
+double luminance(const RGB& c) {
+    auto f = [](int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+}  // namespace
+
+double contrastRatio(const RGB& a, const RGB& b) {
+    double x = luminance(a), y = luminance(b);
+    return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+}
+
+RGB ensureContrast(RGB c, const RGB& bg, double minRatio) {
+    int target = contrastRatio({{255, 255, 255}}, bg) >= contrastRatio({{0, 0, 0}}, bg) ? 255 : 0;
+    RGB start = c;
+    for (int step = 1; step <= 20 && contrastRatio(c, bg) < minRatio; ++step)
+        for (int i = 0; i < 3; ++i) c[i] = (int)std::lround(start[i] + (target - start[i]) * step / 20.0);
+    return c;
+}
+
 bool parseColor(const json::Value& v, RGB& out) {
     if (v.type == json::Value::Arr && v.a.size() >= 3) {
         for (int i = 0; i < 3; ++i) {

@@ -2,7 +2,6 @@
 #include <cmath>
 #include <cstdio>
 #include <set>
-#include <unordered_set>
 
 #include "../src/core/AIProtocol.hpp"
 #include "../src/core/DecoCatalog.hpp"
@@ -121,18 +120,19 @@ int main() {
             CHECK(!(x >= 6 && x <= 11 && y == 1));  // the enclosed middle row of the tower
         }
     }
-    // runtime decoration filter: ids the game says are solid are never emitted
-    {
-        std::unordered_set<int> ok;
-        for (auto id : allCatalogIds()) if (!(id >= 69 && id <= 74) && !(id >= 207 && id <= 249)) ok.insert(id);  // pretend outlines/glow squares are solid
-        DecoPlan f = DecoGenerator::generate(L, Styles::preset("neon"), 5, &ok);
-        CHECK(!f.objects.empty() && f.skippedRules > 0);
-        for (auto& p : f.objects) CHECK(ok.count(p.id));
-        std::unordered_set<int> none;
-        DecoPlan e = DecoGenerator::generate(L, Styles::preset("neon"), 5, &none);
-        CHECK(e.objects.empty() && e.skippedRules == (int)Styles::preset("neon").rules.size());
-        CHECK(DecoGenerator::generate(L, Styles::preset("neon"), 5, nullptr).skippedRules == 0);
-        CHECK(allCatalogIds().size() > 60);
+    // the user's own blocks stay readable in every theme, and the level's colours can be left alone
+    CHECK(std::fabs(contrastRatio({{0, 0, 0}}, {{255, 255, 255}}) - 21.0) < 0.01);
+    for (auto& name : Styles::presetNames()) {
+        Style st = Styles::preset(name);
+        RGB bg{}, obj{}, edge{};
+        for (auto& c : DecoGenerator::generate(L, st, 1).colors) {
+            if (c.channel == Ch::BG) bg = c.rgb;
+            if (c.channel == Ch::OBJ) obj = c.rgb;
+            if (c.channel == Ch::EDGE) edge = c.rgb;
+        }
+        CHECK(contrastRatio(obj, bg) >= MIN_BLOCK_CONTRAST && contrastRatio(edge, bg) >= MIN_BLOCK_CONTRAST);
+        st.recolorLevel = false;
+        for (auto& t : DecoGenerator::generate(L, st, 1).triggers) CHECK(t.channel < 1000);
     }
     // scan report
     {

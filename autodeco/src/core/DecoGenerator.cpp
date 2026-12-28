@@ -165,7 +165,10 @@ void ruleGround(Ctx& c, const Rule& r, const std::vector<DecoVariant>& vars) {
 }
 
 void addColors(const Style& S, DecoPlan& plan) {
-    const Palette& p = S.palette;
+    Palette p = S.palette;
+    // OBJ recolours the user's own blocks and EDGE outlines them, so both must stand out from the background.
+    p.obj = ensureContrast(p.obj, p.bg, MIN_BLOCK_CONTRAST);
+    p.edge = ensureContrast(p.edge, p.bg, MIN_BLOCK_CONTRAST);
     plan.colors = {{Ch::BG, p.bg}, {Ch::G1, p.ground}, {Ch::G2, p.ground2}, {Ch::LINE, p.line}, {Ch::OBJ, p.obj},
                    {Ch::EDGE, p.edge}, {Ch::FILL, p.fill}, {Ch::ACCENT, p.accent}, {Ch::GLOW, p.glow},
                    {Ch::PILLAR, p.pillar}, {Ch::BGDECO, p.bgdeco}};
@@ -173,7 +176,7 @@ void addColors(const Style& S, DecoPlan& plan) {
 
 }  // namespace
 
-DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed, const std::unordered_set<int>* allowed) {
+DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed) {
     DecoPlan plan;
     addColors(S, plan);
     if (L.empty()) return plan;
@@ -193,11 +196,6 @@ DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed,
             vars = &learnedVariant;
         } else {
             vars = decoVariants(r.kind);
-            if (vars && allowed) {  // keep only objects the game confirmed are decoration
-                for (auto& v : *vars) if (allowed->count(v.id)) learnedVariant.push_back(v);
-                if (learnedVariant.empty()) { ++plan.skippedRules; continue; }
-                vars = &learnedVariant;
-            }
         }
         if (!vars || vars->empty()) continue;
         c.ruleIndex = (int)i;
@@ -217,6 +215,7 @@ DecoPlan DecoGenerator::generate(const Layout& L, const Style& S, uint64_t seed,
     // Start-of-level colour triggers (instant), so the theme applies on playtest. Removed with the group.
     double tx = std::min(0, L.bounds.x0) * CELL, ty = (L.bounds.y1 + 8) * CELL;
     for (auto& cc : plan.colors) {
+        if (!S.recolorLevel && cc.channel >= 1000) continue;  // leave the level's own colours alone
         TriggerPlacement t;
         t.type = TriggerPlacement::Color;
         t.x = tx; t.y = ty; t.channel = cc.channel; t.rgb = cc.rgb; t.duration = 0;

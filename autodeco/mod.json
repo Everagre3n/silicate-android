@@ -19,6 +19,12 @@
 		}
 	},
 	"settings": {
+		"recolor-level": {
+			"type": "bool",
+			"name": "Recolor my level",
+			"description": "Also set the background, ground, line and object colors to match the style. Turn off to keep your level's own colors.",
+			"default": true
+		},
 		"api-key": {
 			"type": "string",
 			"name": "LLM API key",

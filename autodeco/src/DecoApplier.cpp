@@ -5,13 +5,10 @@
 #include <cstdio>
 
 #include "LayoutScanner.hpp"
-#include "core/DecoCatalog.hpp"
 
 using namespace geode::prelude;
 
 namespace autodeco {
-
-constexpr int SPIKE_PROBE = 8, BLOCK_PROBE = 1;
 
 namespace {
 std::string num(double v) {
@@ -40,13 +37,13 @@ void deleteThroughEditor(std::vector<GameObject*> const& objs) {
 }
 
 // Object keys (level save format): 1 id, 2 x, 3 y, 6 rotation, 21 main colour channel, 24 z layer,
-// 25 z order, 32/128/129 scale, 57 groups, 103 high detail.
+// 25 z order, 32/128/129 scale, 57 groups, 121 no touch (no hitbox).
 void writeObject(std::string& out, const Placement& p) {
     out += "1," + i(p.id) + ",2," + num(p.x) + ",3," + num(p.y);
     if (p.rotation != 0) out += ",6," + num(p.rotation);
     out += ",21," + i(p.channel) + ",24," + i(p.zLayer) + ",25," + i(p.zOrder);
     if (p.scale != 1) out += ",32," + num(p.scale) + ",128," + num(p.scale) + ",129," + num(p.scale);
-    out += ",57," + i(DECO_GROUP) + ",103,1;";
+    out += ",57," + i(DECO_GROUP) + ",121,1;";
 }
 
 // Colour trigger 899: 7/8/9 rgb, 10 fade time, 23 target channel, 35 opacity.
@@ -71,35 +68,6 @@ std::string DecoApplier::buildObjectString(const DecoPlan& plan) {
     return s;
 }
 
-DecoIds const& DecoApplier::decorationIds() {
-    static DecoIds cache;
-    static bool done = false;
-    if (done) return cache;
-    auto typeOf = [](int id, GameObjectType& t, bool& deco) {
-        auto* o = GameObject::createWithKey(id);
-        if (!o) return false;
-        t = o->m_objectType;
-        deco = o->m_isDecoration;
-        return true;
-    };
-    GameObjectType spike{}, block{};
-    bool d1 = false, d2 = false;
-    bool sane = typeOf(SPIKE_PROBE, spike, d1) && typeOf(BLOCK_PROBE, block, d2) &&
-                spike == GameObjectType::Hazard && block == GameObjectType::Solid;
-    if (sane) {
-        for (int id : allCatalogIds()) {
-            GameObjectType t{};
-            bool deco = false;
-            if (!typeOf(id, t, deco)) continue;
-            ++cache.checked;
-            if (t == GameObjectType::Decoration || deco) cache.ids.insert(id);
-        }
-        cache.reliable = true;
-    }
-    done = sane;  // if the probe failed, try again next time
-    return cache;
-}
-
 ApplyResult DecoApplier::apply(const DecoPlan& plan) {
     ApplyResult res;
     res.truncated = plan.truncated;
@@ -114,15 +82,17 @@ ApplyResult DecoApplier::apply(const DecoPlan& plan) {
     auto* created = layer->createObjectsFromString(setup, true, true);
     if (!created) { res.error = "The editor refused the generated objects."; return res; }
 
-    // Safety net: decoration must never have a hitbox. Anything the game classes as solid or a hazard is deleted.
+    // Safety net: decoration must never have a hitbox. Anything solid or hazardous without No Touch is deleted.
     std::vector<GameObject*> bad;
     for (auto* obj : CCArrayExt<GameObject*>(created)) {
         if (!obj) continue;
-        bool deco = obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || obj->m_isTrigger;
+        bool deco = obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || obj->m_isTrigger ||
+                    obj->m_isNoTouch;
         if (!deco) bad.push_back(obj); else ++res.created;
     }
     deleteThroughEditor(bad);
     res.rejected = (int)bad.size();
+    if (bad.empty()) layer->addToUndoList(UndoObject::createWithArray(created, UndoCommand::Paste), false);  // one undo step
     allObjects = layer->getAllObjects();
     res.levelAfter = allObjects ? (int)allObjects->count() : 0;
     log::info("AutoDeco: planned {} objects + {} triggers, kept {}, rejected {}, editor objects {} -> {}",

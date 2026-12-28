@@ -41,6 +41,7 @@ struct Style {
     std::vector<Rule> rules;
     bool pulses = false;
     int bpm = 128;
+    bool recolorLevel = true;    // false: only AutoDeco's own channels are set, never BG/ground/line/OBJ
     bool learned = false;        // produced by StyleLearner (shown separately in the UI)
 };
 
@@ -52,6 +53,10 @@ Style preset(const std::string& name);           // unknown names fall back to n
 int slotChannel(const std::string& slot, bool* ok = nullptr);
 int layerZ(const std::string& layer, bool* ok = nullptr);
 const std::vector<std::string>& whereValues();
+
+double contrastRatio(const RGB& a, const RGB& b);  // WCAG contrast, 1..21
+// Shifts `c` towards white or black until it reaches `minRatio` against `bg`.
+RGB ensureContrast(RGB c, const RGB& bg, double minRatio);
 
 bool parseColor(const json::Value& v, RGB& out);   // "#RRGGBB", "RRGGBB" or [r,g,b]
 std::string toHex(const RGB& c);

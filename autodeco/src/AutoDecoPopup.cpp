@@ -225,14 +225,12 @@ void AutoDecoPopup::runStyle(Style const& style) {
     if (layout.solid.empty() && layout.hazards.empty() && layout.portals.empty())
         return setStatus("Nothing to decorate around: no solid blocks, hazards or portals found.\n" + LayoutAnalyzer::describeScan(raw));
     uint64_t seed = (uint64_t)std::chrono::steady_clock::now().time_since_epoch().count();
-    auto const& deco = DecoApplier::decorationIds();
-    auto plan = DecoGenerator::generate(layout, style, seed, deco.reliable ? &deco.ids : nullptr);
-    if (plan.objects.empty()) {
-        std::string why = plan.skippedRules ? "the game treats all the objects this style needs as solid/hazards (" +
-                                                 std::to_string(plan.skippedRules) + " rules skipped)"
-                                            : "its rules matched no spots in this layout";
-        return setStatus("'" + style.name + "' produced nothing: " + why + ". Try another style.\n" + LayoutAnalyzer::describeScan(raw));
-    }
+    Style used = style;
+    used.recolorLevel = Mod::get()->getSettingValue<bool>("recolor-level");
+    auto plan = DecoGenerator::generate(layout, used, seed);
+    if (plan.objects.empty())
+        return setStatus("'" + style.name + "' produced nothing: its rules matched no spots in this layout. Try another style.\n" +
+                         LayoutAnalyzer::describeScan(raw));
     auto res = DecoApplier::apply(plan);
     if (!res.error.empty()) return setStatus(res.error);
     // An unmissable report, so a "nothing happened" can always be explained.
@@ -242,15 +240,15 @@ void AutoDecoPopup::runStyle(Style const& style) {
             "Layout: " + std::to_string(layout.platforms.size()) + " platforms, " + std::to_string(layout.hazards.size()) + " hazards, " +
             std::to_string(layout.portals.size() + layout.orbs.size() + layout.pads.size()) + " portals/orbs/pads.\n" +
             "Planned: " + std::to_string(plan.objects.size()) + " objects + " + std::to_string(plan.triggers.size()) + " triggers" +
-            (plan.skippedRules ? " (" + std::to_string(plan.skippedRules) + " rules skipped: solid objects)" : "") + ".\n" +
-            "Type check: " + (deco.reliable ? std::to_string(deco.ids.size()) + " of " + std::to_string(deco.checked) + " catalogue objects confirmed as decoration" : std::string("unavailable (not filtered)")) + ".\n" +
+            ".\n" +
             "Kept by the editor: " + std::to_string(res.created) + ", removed as solid: " + std::to_string(res.rejected) + ".\n" +
             "Level objects: " + std::to_string(res.levelBefore) + " -> " + std::to_string(res.levelAfter) + ".";
+        if (Loader::get()->isModLoaded("raydeeux.layoutmodeforeditor"))
+            report += "\nLayout Mode for Editor is on: it may be hiding decoration.";
         FLAlertLayer::create("AutoDeco report", report, "OK")->show();
     }
     std::string msg = "'" + style.name + "': " + std::to_string(res.created) + " objects in group " + std::to_string(DECO_GROUP) + ".";
     if (res.truncated) msg += " (capped)";
-    if (plan.skippedRules) msg += " Skipped " + std::to_string(plan.skippedRules) + " rules that needed solid objects.";
     if (res.rejected) msg += " " + std::to_string(res.rejected) + " solid objects removed.";
     setStatus(msg);
 }

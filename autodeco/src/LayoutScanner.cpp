@@ -15,9 +15,9 @@ bool LayoutScanner::isGenerated(GameObject* obj) {
         if ((*obj->m_groups)[i] == DECO_GROUP) { inGroup = true; break; }
     }
     if (!inGroup) return false;
-    // Blast-radius limit: only decoration-type objects and triggers can ever count as AutoDeco's. A solid block or
-    // hazard is never "generated", whatever groups it is in, so Clear Deco cannot delete gameplay.
-    return obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || obj->m_isTrigger;
+    // Blast-radius limit: only decoration, No Touch objects and triggers can ever count as AutoDeco's. A block or hazard
+    // with a hitbox is never "generated", whatever groups it is in, so Clear Deco cannot delete gameplay.
+    return obj->m_objectType == GameObjectType::Decoration || obj->m_isDecoration || obj->m_isTrigger || obj->m_isNoTouch;
 }
 
 std::vector<RawObject> LayoutScanner::scan() {
