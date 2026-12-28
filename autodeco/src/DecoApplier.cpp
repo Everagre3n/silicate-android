@@ -109,6 +109,8 @@ ApplyResult DecoApplier::apply(const DecoPlan& plan) {
     if (plan.objects.empty() && plan.triggers.empty()) { res.error = "Nothing to generate."; return res; }
 
     std::string setup = buildObjectString(plan);
+    auto* allObjects = layer->getAllObjects();
+    res.levelBefore = allObjects ? (int)allObjects->count() : 0;
     auto* created = layer->createObjectsFromString(setup, true, true);
     if (!created) { res.error = "The editor refused the generated objects."; return res; }
 
@@ -121,6 +123,10 @@ ApplyResult DecoApplier::apply(const DecoPlan& plan) {
     }
     deleteThroughEditor(bad);
     res.rejected = (int)bad.size();
+    allObjects = layer->getAllObjects();
+    res.levelAfter = allObjects ? (int)allObjects->count() : 0;
+    log::info("AutoDeco: planned {} objects + {} triggers, kept {}, rejected {}, editor objects {} -> {}",
+              plan.objects.size(), plan.triggers.size(), res.created, res.rejected, res.levelBefore, res.levelAfter);
     return res;
 }
 

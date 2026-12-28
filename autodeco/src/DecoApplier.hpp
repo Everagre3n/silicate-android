@@ -12,6 +12,7 @@ struct ApplyResult {
     int created = 0;       // objects + triggers that now exist in the editor
     int rejected = 0;      // spawned objects the game reported as solid/hazard; deleted again
     bool truncated = false;
+    int levelBefore = 0, levelAfter = 0;  // editor object count around the spawn (proof it reached the level)
     std::string error;     // non-empty on failure
 };
 
